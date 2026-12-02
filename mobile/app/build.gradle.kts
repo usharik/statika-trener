@@ -56,7 +56,9 @@ gradle.taskGraph.whenReady {
 
 android {
     namespace = "cz.usharik.statika"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "cz.usharik.statika"
