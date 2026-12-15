@@ -2,6 +2,7 @@ package cz.usharik.statika.ui
 
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.intl.LocaleList
 import cz.usharik.statika.i18n.Lang
 import cz.usharik.statika.i18n.Tr
 import cz.usharik.statika.model.BeamType
@@ -17,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProblemPdfTest {
-    private val measurer = pdfTextMeasurer(createFontFamilyResolver())
+    private val measurer = pdfTextMeasurer(createFontFamilyResolver(), LocaleList("cs-CZ"))
 
     @Test
     fun reseniSpocitaVsechnyReakceStejneJakoSoustava() {

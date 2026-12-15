@@ -76,7 +76,7 @@ class PracticeSessionTest {
         val wrong = ex.choice!!.indexOfFirst { !it.correct }
         s.choose(wrong)
         assertFalse(s.solved)
-        s.choose(ex.choice!!.indexOfFirst { it.correct })
+        s.choose(ex.choice.indexOfFirst { it.correct })
         assertTrue(s.solved)
         assertEquals(0, s.score)
         s.next()

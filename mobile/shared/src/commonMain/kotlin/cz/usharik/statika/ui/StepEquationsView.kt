@@ -27,17 +27,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -183,12 +188,14 @@ private fun EquationInput(
     val style = InputStyle.copy(color = c.ink)
     if (sysKbd) {
         val focus = remember { FocusRequester() }
-        LaunchedEffect(active) { if (active) runCatching { focus.requestFocus() } }
+        // FocusRequester bez navázaného pole jen vrátí false (nevyhazuje)
+        LaunchedEffect(active) { if (active) focus.requestFocus() }
+        val state = rememberSyncedFieldState(value, onChange)
         BasicTextField(
-            value = value,
-            // Enter = ověřit, Tab nesmí vložit znak
-            onValueChange = { v -> onChange(v.copy(text = v.text.replace("\n", "").replace("\t", ""))) },
-            singleLine = true,
+            state = state,
+            // Enter = ověřit (jednořádkové pole ho posílá jako akci), Tab ani vložený konec řádku nesmí vložit znak
+            inputTransformation = NoLineBreaksOrTabs,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = style,
             cursorBrush = SolidColor(c.react),
             keyboardOptions = KeyboardOptions(
@@ -197,11 +204,12 @@ private fun EquationInput(
                 keyboardType = KeyboardType.Ascii,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { onEnter() }),
+            // výchozí akci (schování klávesnice) záměrně nevoláme – stejně jako dřív KeyboardActions(onDone)
+            onKeyboardAction = { onEnter() },
             modifier = box.focusRequester(focus).onFocusChanged { if (it.isFocused) onFocus() },
-            decorationBox = { inner ->
+            decorator = { inner ->
                 Box {
-                    if (value.text.isEmpty()) Text(placeholder, style = style.copy(color = c.inkSoft))
+                    if (state.text.isEmpty()) Text(placeholder, style = style.copy(color = c.inkSoft))
                     inner()
                 }
             },
@@ -238,6 +246,51 @@ private fun EquationInput(
         )
     }
 }
+
+/** Konce řádků a tabulátory z psaní i vkládání zahodí (rovnice je jeden řádek). */
+private val NoLineBreaksOrTabs = InputTransformation {
+    for (i in length - 1 downTo 0) {
+        val ch = charAt(i)
+        if (ch == '\n' || ch == '\r' || ch == '\t') replace(i, i + 1, "")
+    }
+}
+
+/**
+ * Stav pole pro systémovou klávesnici, propojený s hodnotou v modelu ([EquationsStep] drží [TextFieldValue]).
+ * Model → pole: jen když se hodnota v modelu změnila odjinud (paleta, nápověda, nová úloha).
+ * Pole → model: každá změna textu nebo kurzoru jde do [onChange].
+ * [synced] = poslední hodnota, na které se obě strany shodly; díky ní se vlastní změna nevrací zpět do pole
+ * a rozepsaný text se nepřepíše starší hodnotou z modelu, která ještě nestihla dorazit.
+ */
+@Composable
+private fun rememberSyncedFieldState(value: TextFieldValue, onChange: (TextFieldValue) -> Unit): TextFieldState {
+    val state = remember { TextFieldState(value.text, value.selection) }
+    val synced = remember { SyncedValue(TextFieldValue(value.text, value.selection)) }
+    val latestOnChange by rememberUpdatedState(onChange)
+    val model = TextFieldValue(value.text, value.selection)
+    SideEffect {
+        if (model != synced.value) {
+            synced.value = model
+            if (state.text.toString() != model.text || state.selection != model.selection) {
+                state.edit {
+                    replace(0, length, model.text)
+                    selection = TextRange(model.selection.start.coerceIn(0, length), model.selection.end.coerceIn(0, length))
+                }
+            }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { TextFieldValue(state.text.toString(), state.selection) }.collect { v ->
+            if (v != synced.value) {
+                synced.value = v
+                latestOnChange(v)
+            }
+        }
+    }
+    return state
+}
+
+private class SyncedValue(var value: TextFieldValue)
 
 /** Živé vykreslení zápisu: značky s indexy, · místo *, neznámé značky zvýrazněné. */
 fun eqRender(text: String, defs: List<SymDef>, c: StatikaColors): AnnotatedString = buildAnnotatedString {

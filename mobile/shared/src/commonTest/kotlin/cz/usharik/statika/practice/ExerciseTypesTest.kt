@@ -91,7 +91,7 @@ class ExerciseTypesTest {
         for (seed in 1..500) for (level in 1..3) {
             val ex = Exercises.make("E08", seed, level)
             val shown = Regex("= (−?[0-9,]+)\\.").find(ex.prompt.cs)!!.groupValues[1]
-            val wrongWithSameValue = ex.choice!!.filter { !it.correct }.count { o -> o.why!!.cs.contains("dalo $shown.") || o.why!!.cs.contains("přesně $shown.") }
+            val wrongWithSameValue = ex.choice!!.filter { !it.correct }.count { o -> o.why!!.cs.contains("dalo $shown.") || o.why.cs.contains("přesně $shown.") }
             assertEquals(0, wrongWithSameValue, "E08/$level/$seed: jiný režim dává stejné číslo $shown")
         }
     }

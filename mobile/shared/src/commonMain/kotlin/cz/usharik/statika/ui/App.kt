@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLocaleList
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
@@ -67,7 +68,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -120,7 +122,11 @@ private const val AD_EVERY = 3
 private fun problemFor(seed: Int, level: Int, types: List<BeamType>): Problem {
     var s = seed
     repeat(20) {
-        runCatching { return generate(s, GenOptions(level, types)) }
+        try {
+            return generate(s, GenOptions(level, types))
+        } catch (_: Throwable) {
+            // stejně jako dřív runCatching: jakékoli selhání generátoru → další číslo
+        }
         s = randomSeed()
     }
     return generate(1, GenOptions(1, listOf(BeamType.SIMPLE)))
@@ -373,9 +379,10 @@ private fun Trainer(graph: AppGraph, settings: SettingsRepository) {
 
     // PDF: zadání zdarma, řešení placené za každé stažení (po zaplacení se PDF vytvoří samo)
     val fonts = LocalFontFamilyResolver.current
+    val locales = LocalLocaleList.current
     fun sharePdf(p: Problem, level: Int, withSolution: Boolean) {
         graph.analytics.event("pdf_export", mapOf("level" to level, "solution" to withSolution.toString()))
-        graph.platform.sharePdf(problemPdf(p, level, withSolution, tr, pdfTextMeasurer(fonts)))
+        graph.platform.sharePdf(problemPdf(p, level, withSolution, tr, pdfTextMeasurer(fonts, locales)))
     }
     var pendingPdf by remember { mutableStateOf<Pair<Problem, Int>?>(null) }
     val pdfCredits by graph.billing.exportCredits.collectAsState()
@@ -526,7 +533,7 @@ private fun DrawingCard(session: TrainerSession, problem: Problem, compact: Bool
 private fun SettingsSheet(graph: AppGraph, settings: SettingsRepository, problem: Problem, problemLevel: Int, onDismiss: () -> Unit, onOpen: (Int) -> Unit, onTour: () -> Unit) {
     val tr = LocalTr.current
     val c = LocalColors.current
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val adFree by graph.billing.isAdFree.collectAsState()
     val price by graph.billing.removeAdsPrice.collectAsState()
     val privacy by graph.ads.privacyOptionsRequired.collectAsState()

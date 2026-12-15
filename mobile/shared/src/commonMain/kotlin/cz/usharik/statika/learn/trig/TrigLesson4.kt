@@ -95,7 +95,7 @@ private fun CardScope.HalfSquare() {
         poly(listOf(x0 + s to y0, x0 + s to y0 + s, x0 to y0 + s), c.subtle, null, 0.0, alpha = 0.8f)
         line(x0, y0 + s, x0 + s, y0 + s, c.derived, 2.6)
         line(x0 + s, y0 + s, x0 + s, y0, c.derived, 2.6)
-        if (p > 0f) line(x0, y0 + s, x0 + (s * p).toDouble(), y0 + s - (s * p).toDouble(), c.load, 2.8)
+        if (p > 0f) line(x0, y0 + s, x0 + s * p, y0 + s - s * p, c.load, 2.8)
         text(x0 + s / 2, y0 + s + 22, "1", c.derived, 15.0, bold = true)
         text(x0 + s + 14, y0 + s / 2 + 5, "1", c.derived, 15.0, Anchor.START, bold = true)
         if (p >= 1f) {

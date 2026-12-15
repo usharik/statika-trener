@@ -1,19 +1,21 @@
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 coreKtx = "1.19.1"
 activityCompose = "1.13.0"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 coroutines = "1.11.0"
-composeMultiplatform = "1.12.2"
-composeMaterial3 = "1.9.0"
+# systémové „zpět“ (NavigationBackHandler)
+navigationevent = "1.2.0"
+composeMultiplatform = "1.13.0"
+composeMaterial3 = "1.13.0"
 composeMaterialIcons = "1.7.3"
-firebaseBom = "35.1.0"
-googleServices = "4.5.0"
+firebaseBom = "35.3.0"
+googleServices = "4.6.0"
 firebaseCrashlyticsPlugin = "3.0.8"
-playServicesAds = "25.5.0"
+playServicesAds = "25.6.0"
 ump = "4.0.0"
-playBilling = "9.1.0"
+playBilling = "9.2.1"
 junit = "4.13.2"
 # AdMob přináší WorkManager 2.7 (Room 2.2), který po R8 v release padá – novější verze to řeší
 work = "2.12.0"
@@ -29,7 +31,7 @@ kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-co
 cmp-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 cmp-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
 cmp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
-cmp-ui-backhandler = { group = "org.jetbrains.compose.ui", name = "ui-backhandler", version.ref = "composeMultiplatform" }
+navigationevent-compose = { group = "androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationevent" }
 cmp-ui-tooling-preview = { group = "org.jetbrains.compose.ui", name = "ui-tooling-preview", version.ref = "composeMultiplatform" }
 cmp-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "composeMaterial3" }
 cmp-material-icons-core = { group = "org.jetbrains.compose.material", name = "material-icons-core", version.ref = "composeMaterialIcons" }

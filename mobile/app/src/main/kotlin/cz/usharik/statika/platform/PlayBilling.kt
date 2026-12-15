@@ -129,11 +129,11 @@ class PlayBillingSdk(context: Context) : BillingSdk {
         client.queryPurchasesAsync(params) { result, purchases ->
             if (result.responseCode != BillingResponseCode.OK) return@queryPurchasesAsync
             val paid = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-            val owned = paid.filter { AD_FREE in it.products }
+            val owned = paid.filter { it.has(AD_FREE) }
             // nepotvrzený nákup = právě dokončený (např. čekající platba zaplacená, když aplikace neběžela)
             val fresh = owned.any { !it.isAcknowledged }
             owned.forEach(::acknowledge)
-            val exports = paid.filter { PDF in it.products }
+            val exports = paid.filter { it.has(PDF) }
             onMain {
                 listener?.onAdFree(owned.isNotEmpty(), purchased = fresh)
                 exports.forEach { listener?.onExportPaid(it.purchaseToken) }
@@ -147,8 +147,8 @@ class PlayBillingSdk(context: Context) : BillingSdk {
         when (result.responseCode) {
             BillingResponseCode.OK -> {
                 val bought = purchases.orEmpty().filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-                val adFree = bought.filter { AD_FREE in it.products }
-                val exports = bought.filter { PDF in it.products }
+                val adFree = bought.filter { it.has(AD_FREE) }
+                val exports = bought.filter { it.has(PDF) }
                 adFree.forEach(::acknowledge)
                 onMain {
                     if (adFree.isNotEmpty()) listener?.onAdFree(true, purchased = true)
@@ -178,6 +178,9 @@ class PlayBillingSdk(context: Context) : BillingSdk {
         const val PDF = Products.PDF_SOLUTION_PLAY
     }
 }
+
+/** Obsahuje nákup daný produkt? (náhrada za zastaralé Purchase.products) */
+private fun Purchase.has(productId: String) = productsList.any { it.productId == productId }
 
 /** Stav „bez reklamy“ ze starších verzí (SharedPreferences „billing“) převezme společné úložiště. */
 fun migrateLegacyAdFree(context: Context, store: KeyValueStore) {

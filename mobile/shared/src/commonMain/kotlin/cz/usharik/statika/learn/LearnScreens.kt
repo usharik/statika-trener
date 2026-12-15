@@ -37,15 +37,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import cz.usharik.statika.platform.Analytics
 import cz.usharik.statika.platform.NoAnalytics
 import cz.usharik.statika.ui.CardShape
@@ -58,7 +59,6 @@ import cz.usharik.statika.ui.rich
  * Výklad přes celou obrazovku nad trenažérem (trenažér zůstává pod ním i se rozpracovanou úlohou).
  * Systémové „zpět“: z lekce na seznam (nebo rovnou k úloze, když byla otevřena z ní), ze seznamu do trenažéru.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun LearnRoot(nav: LearnNav, progress: LearnProgress, onNav: (LearnNav?) -> Unit, analytics: Analytics = NoAnalytics) {
     val c = LocalColors.current
@@ -75,7 +75,7 @@ fun LearnRoot(nav: LearnNav, progress: LearnProgress, onNav: (LearnNav?) -> Unit
         if (nav is LearnNav.Open) progress.course = Lessons.courseOf(nav.lesson).id
         if (nav is LearnNav.Practice) progress.course = Courses.trig.id
     }
-    BackHandler(onBack = back)
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = back)
     Box(Modifier.fillMaxSize().background(c.bg)) {
         CompositionLocalProvider(LocalLearnHere provides nav) {
             when (nav) {

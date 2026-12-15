@@ -9,9 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import cz.usharik.statika.platform.systemLanguageCode
 import cz.usharik.statika.ui.StatikaApp
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as StatikaApplication).graph
@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         // ne po obnovení stavu ani při spuštění ze seznamu posledních aplikací (tam je pořád původní intent)
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) openLink(intent)
         setContent {
-            StatikaApp(graph, systemDark = isSystemDark(), systemLang = systemLanguageCode(Locale.getDefault().toLanguageTag())) { dark ->
+            StatikaApp(graph, systemDark = isSystemDark(), systemLang = systemLanguageCode(LocalLocale.current.toLanguageTag())) { dark ->
                 // ikony stavového řádku podle tématu aplikace (může se lišit od systému)
                 val status = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)

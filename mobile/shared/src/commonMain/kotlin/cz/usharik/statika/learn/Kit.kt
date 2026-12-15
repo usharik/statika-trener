@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -307,8 +308,11 @@ fun ValueSlider(label: String, value: Float, range: ClosedFloatingPointRange<Flo
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(rich(label), style = MaterialTheme.typography.bodyMedium, color = c.inkSoft)
+        // řízený posuvník: stav jen nese hodnotu zvenku (totéž dělalo zastaralé Slider(value, …))
+        val state = remember(steps, range) { SliderState(value, steps, range) }
+        state.value = value
         Slider(
-            value = value, onValueChange = onChange, valueRange = range, steps = steps,
+            state = state, onValueChange = onChange,
             colors = SliderDefaults.colors(thumbColor = c.react, activeTrackColor = c.react),
         )
     }

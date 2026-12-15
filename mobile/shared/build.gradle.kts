@@ -33,7 +33,9 @@ val iosBuildInfo = tasks.register("generateIosBuildInfo") {
 kotlin {
     android {
         namespace = "cz.usharik.statika.shared"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 24
     }
 
@@ -55,7 +57,7 @@ kotlin {
             implementation(libs.cmp.runtime)
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
-            implementation(libs.cmp.ui.backhandler)
+            implementation(libs.navigationevent.compose)
             implementation(libs.cmp.material3)
             implementation(libs.cmp.material.icons.core)
         }

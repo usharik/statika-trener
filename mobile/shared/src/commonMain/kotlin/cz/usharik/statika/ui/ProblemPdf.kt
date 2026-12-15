@@ -11,6 +11,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -54,9 +55,12 @@ private const val FOOTER_H = 26f
 
 private const val S = PdfDoc.SCALE
 
-/** Měření textu pro PDF – hustota [PdfDoc.SCALE] bez ohledu na displej a systémové zvětšení písma. */
-fun pdfTextMeasurer(resolver: androidx.compose.ui.text.font.FontFamily.Resolver) =
-    TextMeasurer(resolver, Density(S), LayoutDirection.Ltr, cacheSize = 0)
+/**
+ * Měření textu pro PDF – hustota [PdfDoc.SCALE] bez ohledu na displej a systémové zvětšení písma.
+ * [locales] = jazyky systému (v Compose `LocalLocaleList.current`), dřív je TextMeasurer bral sám.
+ */
+fun pdfTextMeasurer(resolver: androidx.compose.ui.text.font.FontFamily.Resolver, locales: LocaleList) =
+    TextMeasurer(resolver, locales, Density(S), LayoutDirection.Ltr, cacheSize = 0)
 
 private sealed interface Block {
     val before: Float
