@@ -8,7 +8,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.13"
+    MARKETING_VERSION: "1.15"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     # Krok Gradle zapisuje mimo sandbox, který Xcode skriptům dává.
