@@ -35,7 +35,21 @@ App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `
   A dry run publishes nothing: it does not commit a Play edit and does not upload to App Store Connect.
   The option is strict: only `dry_run:true` (or `1`/`yes`) is a dry run and only an absent option or
   `dry_run:false` (`0`/`no`) is a real run. Any other value (a typo such as `dry_run:treu`) stops the lane with
-  `Invalid dry_run value` before anything is uploaded. Lanes must read it through `Msec.dry_run?(options)`.
+  `Invalid dry_run value` before anything is uploaded.
+- **Options are a whitelist, in the script and in the lanes.** `scripts/release.sh` accepts only
+  `[platform] lane key:value …` (lower-case names, each key once). It rejects every argument that starts with `-`
+  (fastlane options such as `--env`, `--verbose`, `--troubleshoot` cannot be passed through it), bare words after the
+  lane, and every other spelling of the dry-run option (`dry_run=true`, `dry_run`, `dryRun:true`, `dryrun:true`,
+  `--dry-run`). Do not weaken or bypass this check, and do not call `bundle exec fastlane` directly for a lane that
+  needs secrets.
+- **Every lane starts with `opts = Msec.lane_options!(options, :key1, :key2, …)`** listing exactly the options it
+  supports (`dry_run` is always allowed), and then reads only `opts` (`opts[:dry_run]` is always `true` or `false`).
+  An option the lane does not list, or a misspelled `dry_run` key, stops the lane before anything is uploaded. This is
+  mandatory for lanes that change anything in Play / App Store Connect and expected for the others. When you add an
+  option to a lane, add it to that list; when a lane calls another lane, pass only the keys that lane supports.
+- **A dry run sends nothing to Firebase either.** In a dry run the Android build lane passes the Gradle property
+  `msec.dryRun=true`, and the release build type sets Crashlytics `mappingFileUploadEnabled = !msecDryRun`, so the R8
+  mapping file is uploaded only by a real release. iOS archive-only runs set `SKIP_DSYM_UPLOAD=YES`. Keep both.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -63,7 +77,7 @@ Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build 
 | Command | What it does |
 |---|---|
 | `bundle exec fastlane android test` | Local unit tests. No secrets. |
-| `scripts/release.sh android build` | Checks the environment, writes the Firebase config, builds the signed release AAB, verifies its signing certificate against `ANDROID_UPLOAD_CERT_SHA256`. Uploads nothing. |
+| `scripts/release.sh android build dry_run:true` | Checks the environment, writes the Firebase config, builds the signed release AAB, verifies its signing certificate against `ANDROID_UPLOAD_CERT_SHA256`. Uploads nothing. (Without `dry_run:true` the build itself is the same, but the Crashlytics plugin sends the R8 mapping file to Firebase.) |
 | `scripts/release.sh android deploy track:internal dry_run:true` | test → build → read-only Play access check → Play validation of the AAB (`validate_only`, only if the versionCode is new). Publishes nothing. |
 | `scripts/release.sh android deploy track:internal` | test → build → **real upload** to the track. Only on the owner's explicit request. |
 | `scripts/release.sh ios build build:<N>` | Signed archive only (checks certificate and provisioning profile). |
@@ -79,10 +93,6 @@ Other lanes in `fastlane/Fastfile` (read their `desc` before using them):
 | `scripts/release.sh android metadata` / `android listing` | **Publishes the Play listing**: only on the owner's request. |
 | `scripts/release.sh ios listing [skip_screenshots:true]` | App Store page (texts, screenshots) through `deliver`; submits nothing for review. Changes the page: only on the owner's request. No dry run: with `dry_run:true` the lane stops before any change. |
 | `bundle exec fastlane ios privacy` | App Privacy label; needs the owner's Apple ID (`FASTLANE_USER`) and 2FA, so the owner runs it. No dry run: with `dry_run:true` it stops before any change. |
-
-Every lane that changes something in Play or App Store Connect reads `dry_run:` through `Msec.dry_run?` first; a new
-lane of that kind must do the same. `scripts/release.sh` refuses `dry_run=true`, a bare `dry_run`, `--dry-run`, a
-repeated `dry_run:` and any option that is not `key:value` (fastlane would silently ignore them and upload for real).
 
 Project specifics:
 
@@ -148,6 +158,9 @@ Adding or rotating secrets is the owner's job: propose the change, do not do it 
 | `msec` not found | `git clone` the owner's `mobile-secrets` repository into `~/dev/mobile-secrets` (the script falls back to `~/dev/mobile-secrets/bin/msec`), or set `MSEC=/path/to/msec`. |
 | `… is not git-ignored (or is already tracked)` | Add the Firebase config path to `.gitignore` and `git rm --cached` it. Never commit the file to make the error go away. |
 | `Invalid dry_run value …` | The `dry_run:` option is misspelled. Nothing was uploaded; rerun with `dry_run:true` (or without the option only if the owner asked for a real upload). |
+| `Unknown option "…" for this lane. Supported options: …` | The lane got a `key:value` it does not support (usually a typo). Nothing was uploaded; use one of the listed options. If the option is new, add it to the lane's `Msec.lane_options!` list; never remove the check. |
+| `Option "…" is not understood: the dry-run option is spelled exactly dry_run:true` | A variant such as `dryRun:true` / `dryrun:true` was passed. Nothing was uploaded; rerun with `dry_run:true`. |
+| `release.sh: …` (exit code 2), e.g. options not supported / not in `key:value` form / key repeated | `scripts/release.sh` refused the arguments before starting fastlane, so nothing ran. Use `[platform] lane key:value …` only; no `--options`. |
 | `… is a symlink; refusing to write a Firebase config through a link` | The Firebase config path (or a directory above it) is a symlink. Remove the link; the lane writes a regular file there. Do not point the path elsewhere. |
 | `… is not fully signed` / `failed signature verification` / `different signers` | **Stop and report to the owner.** The AAB has entries without a valid signature, was changed after signing, or has more than one signer. Rebuild with `scripts/release.sh android build`; never upload such a bundle or bypass `Msec.verify_aab!`. |
 | `Cannot verify the AAB signature: … JDK 11+ is required` | `Msec.verify_aab!` runs a small Java verifier with `java` (`$JAVA_HOME/bin/java` if set). Use the JDK the Android build uses. |

@@ -45,7 +45,7 @@ Podpis, skutečná ID AdMob, konfigurace Firebase i klíče obchodů jsou v Infi
 přes `scripts/release.sh` (podrobně [AGENTS.md](AGENTS.md), oddíl „Release, signing & secrets“):
 
 ```bash
-scripts/release.sh android build                                 # podepsaný AAB, ověřený podpis
+scripts/release.sh android build dry_run:true                    # podepsaný AAB, ověřený podpis
 scripts/release.sh android deploy track:internal dry_run:true    # testy → AAB → kontroly Play, nic nezveřejní
 scripts/release.sh ios beta build:<N> dry_run:true               # podepsaný archiv, bez nahrání
 ```
