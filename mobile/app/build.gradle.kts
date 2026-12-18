@@ -35,6 +35,10 @@ val localProps = Properties().apply {
 fun secret(name: String): String? = localProps.getProperty(name) ?: providers.gradleProperty(name).orNull
 fun env(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 
+// Zkouška nanečisto (fastlane `dry_run:true` → -Pmsec.dryRun=true) nesmí nic poslat ani do Firebase:
+// plugin Crashlytics jinak nahrává mapping R8 při každém release sestavení.
+val msecDryRun = providers.gradleProperty("msec.dryRun").map { it == "true" }.getOrElse(false)
+
 val envKeystore = env("ANDROID_UPLOAD_KEYSTORE_PATH")
 val legacyKeystore = if (envKeystore == null) secret("statika.signing.storeFile") else null
 val admobAppId = env("ADMOB_APP_ID") ?: secret("statika.admob.appId")
@@ -125,6 +129,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+            if (hasFirebaseConfig) {
+                configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                    mappingFileUploadEnabled = !msecDryRun
+                }
+            }
             manifestPlaceholders["ADMOB_APP_ID"] = admobAppId ?: testAppId
             buildConfigField("String", "BANNER_ID", "\"${admobBannerId ?: testBanner}\"")
             buildConfigField("String", "INTERSTITIAL_ID", "\"${admobInterstitialId ?: testInterstitial}\"")
