@@ -50,6 +50,9 @@ App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `
 - **A dry run sends nothing to Firebase either.** In a dry run the Android build lane passes the Gradle property
   `msec.dryRun=true`, and the release build type sets Crashlytics `mappingFileUploadEnabled = !msecDryRun`, so the R8
   mapping file is uploaded only by a real release. iOS archive-only runs set `SKIP_DSYM_UPLOAD=YES`. Keep both.
+- **Helper scripts are as strict as the lanes.** A release helper such as `iosApp/upload-testflight.sh` takes exactly
+  `<build> [archive|upload|all]`, defaults to `archive`, and exits 2 on any other or extra argument. In `archive` mode it
+  changes nothing in App Store Connect (no profile or certificate creation); a missing profile is an error.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -70,7 +73,7 @@ Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build 
 | `pages.yml` | push to `main`; manual | web app tests, build, GitHub Pages |
 | `ios-screenshots.yml` | manual; tag `ios-screenshots*` | store screenshots as an artifact |
 | `asc-setup.yml` | manual only | App Store Connect setup commands with the GitHub secrets (changes the store: owner only) |
-| `deploy.yml`, `testflight.yml` | manual only | release fallbacks, see "Fallbacks" below |
+| `deploy.yml`, `testflight.yml` | manual only | release fallbacks, see "Fallbacks" below (`testflight.yml` asks for the build number) |
 
 ### Standard lanes
 
@@ -104,7 +107,7 @@ Project specifics:
   Without them a release build fails, unless it is a trial build with `-Pstatika.allowTestAds=true` (what CI does).
 - **Firebase configs** are written to `app/src/release/google-services.json` and
   `iosApp/Statika/GoogleService-Info.plist` (both git-ignored).
-- **iOS** (`ios build` / `ios beta`) runs `iosApp/upload-testflight.sh <N> archive|all`: XcodeGen project, a throwaway
+- **iOS** (`ios build` / `ios beta`) runs `iosApp/upload-testflight.sh <N> archive|all` (the mode is always passed explicitly): XcodeGen project, a throwaway
   keychain with the team's distribution certificate, the "Statika App Store" profile fetched through the App Store
   Connect API, archive in `build/ios/Statika-<N>.xcarchive`. The archive-only mode sends nothing out
   (`SKIP_DSYM_UPLOAD=YES`: no dSYM upload to Crashlytics; that happens in the real `ios beta`). The iOS AdMob ids are not secrets and live in

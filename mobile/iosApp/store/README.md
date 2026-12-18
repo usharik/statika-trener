@@ -16,7 +16,8 @@ env `prod`): `/shared/apple` (`IOS_DIST_CERT_ID`, `IOS_DIST_P12_B64`, `IOS_DIST_
   `scripts/release.sh ios beta build:<N> dry_run:true` dělá totéž. `scripts/release.sh ios beta build:<N>` archiv
   nahraje do App Store Connect (jen na výslovný pokyn vlastníka).
 - Obě lanes volají `iosApp/upload-testflight.sh <build> [archive|upload|all]` – podepsaný archiv (dočasná klíčenka)
-  a nahrání. Profil „Statika App Store“ stáhne přes API (při prvním běhu ho vytvořil). Verze = `mobile/VERSION`,
+  a nahrání. Bez režimu jen archivuje; jiné nebo nadbytečné argumenty odmítne (kód 2). Profil „Statika App Store“
+  stáhne přes API; chybějící profil je v režimu `archive` chyba, vytvořit ho smí jen skutečné nahrání. Verze = `mobile/VERSION`,
   build musí s každým nahráním růst. Hlídá Firebase plist, id AdMob a privacy manifesty jako `testflight.yml`.
 - `iosApp/store/asc.sh <příkaz>` – spustí příkaz s klíčem ASC (`ASC_KEY_PATH` = dočasný .p8), např.
   `iosApp/store/asc.sh python3 iosApp/store/tools/asc_setup.py --bundle-id cz.usharik.statika status`

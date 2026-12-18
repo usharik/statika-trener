@@ -84,20 +84,22 @@ Krok „Build Kotlin framework“ v Xcode volá `./gradlew :shared:embedAndSignA
 - **Odkazy**: `statika://12345` otevře úlohu podle čísla.
 - **Ikona**: `iosApp/tools/render_icon.swift` ji kreslí ze stejné předlohy jako ikonu Androidu.
 
-Co chybí pro App Store (nic z toho není v gitu):
+Co je potřeba k vydání pro App Store (vše je už založené; nic z toho není v gitu):
 
-1. **App Store Connect**: aplikace s bundle id `cz.usharik.statika`, nákup „bez reklamy“ jako Non-Consumable
-   s id **`remove_ads_statika`** (id v App Store musí být jedinečná v rámci účtu; v Google Play je `remove_ads`),
-   App Privacy podle `Statika/PrivacyInfo.xcprivacy`, věková kategorie 4+ (reklama omezená na PG).
-2. **AdMob**: iOS aplikace (Apps → Add app → iOS) a dvě jednotky (banner, interstitial) → doplnit do
-   `project.yml` (konfigurace Release: `ADMOB_APP_ID`, `ADMOB_BANNER_ID`, `ADMOB_INTERSTITIAL_ID`). Dokud tam je
-   `REPLACE`, Release build běží bez reklamy (nespadne). Debug používá testovací jednotky Googlu.
-3. **Firebase**: iOS aplikace ve stejném projektu Firebase → `GoogleService-Info.plist` do `iosApp/Statika/`
-   (je v `.gitignore`); bez něj je Firebase vypnutý.
-4. **Podpis**: certifikát Apple Distribution (tým `B7PSU5B367`) a provisioning profil **„Statika App Store“**
-   (Release je nastavený na ruční podpis s tímto jménem). Certifikát je v Infisicalu, profil si
-   `iosApp/upload-testflight.sh` stáhne z App Store Connect (`scripts/release.sh ios build build:<N>`).
-5. **Snímky pro obchod**: iPhone 6,9" a iPad 13" (UI testy je dělají na simulátorech těchto velikostí).
+1. **App Store Connect**: aplikace s bundle id `cz.usharik.statika` existuje, včetně nákupů `remove_ads_statika`
+   (Non-Consumable; v Google Play je to `remove_ads`) a `pdf_solution_statika`, štítku App Privacy podle
+   `Statika/PrivacyInfo.xcprivacy` a věkové kategorie 4+ (reklama omezená na PG).
+2. **AdMob**: ID iOS aplikace a jednotek (banner, interstitial) jsou v `project.yml` (konfigurace Release:
+   `ADMOB_APP_ID`, `ADMOB_BANNER_ID`, `ADMOB_INTERSTITIAL_ID`); nejsou tajná. Debug používá testovací jednotky Googlu.
+3. **Firebase**: `iosApp/Statika/GoogleService-Info.plist` (v `.gitignore`) zapisují lanes `ios build` / `ios beta`
+   z Infisicalu; bez něj je Firebase vypnutý a skript pro vydání skončí chybou.
+4. **Podpis**: certifikát Apple Distribution (tým `B7PSU5B367`) a klíč App Store Connect API jsou v Infisicalu
+   (`/shared/apple`), do sestavení jdou jen přes `scripts/release.sh` (potřebuje přihlášené `infisical` a
+   `~/dev/mobile-secrets`). Provisioning profil **„Statika App Store“** (Release je nastavený na ruční podpis
+   s tímto jménem) si `iosApp/upload-testflight.sh` stáhne z App Store Connect.
+5. **Kontrola před vydáním**: `scripts/release.sh ios beta build:<N> dry_run:true` (podepsaný archiv, nic nenahraje);
+   skutečné nahrání `scripts/release.sh ios beta build:<N>` jen na pokyn vlastníka. Podrobnosti: [AGENTS.md](AGENTS.md).
+6. **Snímky pro obchod**: iPhone 6,9" a iPad 13" (UI testy je dělají na simulátorech těchto velikostí).
 
 ## Vydání do obchodů
 

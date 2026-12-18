@@ -11,6 +11,7 @@ captures/
 google-services.json
 play-key.json
 pc-api-key.json
+keystore.properties
 vendor/
 .bundle/
 *.jks
