@@ -78,7 +78,14 @@ def ios_release(opts, mode)
   UI.user_error!("build:<N> is required (CURRENT_PROJECT_VERSION, above every build in App Store Connect)") unless number.match?(/\A\d+\z/)
   Msec.require_env!(IOS_SIGNING_ENV)
   Msec.firebase!(ios: IOS_FIREBASE_PLIST)
-  sh(root_path("iosApp", "upload-testflight.sh"), number, mode)
+  # Skript nahrává jen s MSEC_LANE_UPLOAD=1; nastavuje ho pouze skutečná (ne dry run) lane `ios beta`, jen pro tento proces.
+  ENV.delete("MSEC_LANE_UPLOAD")
+  ENV["MSEC_LANE_UPLOAD"] = "1" if mode == "all"
+  begin
+    sh(root_path("iosApp", "upload-testflight.sh"), number, mode)
+  ensure
+    ENV.delete("MSEC_LANE_UPLOAD")
+  end
 end
 
 platform :ios do

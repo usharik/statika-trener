@@ -18,6 +18,7 @@
 #            dSYM upload to Crashlytics, that happens only in mode all)
 #   upload   exports that archive and uploads it (outward-facing: only when asked)
 #   all      archive + upload (what `ios beta` without dry_run runs)
+# upload and all work only when the real `ios beta` lane started the script (MSEC_LANE_UPLOAD=1 in its environment).
 # The version is mobile/VERSION (shared with Android); the build number must grow with every upload.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,6 +27,12 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then echo "expected 1 or 2 arguments, got $#" >
 BUILD=$1; MODE=${2-archive}
 case "$BUILD" in ""|*[!0-9]*) echo "the build number must be digits only, got '$BUILD'" >&2; usage ;; esac
 case "$MODE" in archive|upload|all) ;; *) echo "unknown mode '$MODE'" >&2; usage ;; esac
+# Upload modes run only for the real `ios beta` lane, which sets MSEC_LANE_UPLOAD=1 for this process; started by
+# hand the script only archives. Checked before any secret is read.
+if [ "$MODE" != archive ] && [ "${MSEC_LANE_UPLOAD:-}" != 1 ]; then
+    echo "mode '$MODE' uploads to App Store Connect and runs only from the release lane: scripts/release.sh ios beta build:$BUILD" >&2
+    exit 2
+fi
 echo "upload-testflight.sh: build $BUILD, mode $MODE" >&2
 PROFILE_NAME="Statika App Store"
 BUNDLE_ID=cz.usharik.statika
