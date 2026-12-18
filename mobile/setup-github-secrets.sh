@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# ZASTARALÉ (deprecated) – nespouštět. Zdrojem tajemství je Infisical a vydává se lokálně přes scripts/release.sh
+# (viz AGENTS.md, oddíl „Release, signing & secrets“). Soubory, ze kterých tento skript četl (local.properties
+# statika.signing.*, pc-api-key.json, iosApp/signing/*), se už nevytvářejí; workflow deploy.yml a testflight.yml
+# jsou jen ruční záložní cesta s tajemstvími, která na GitHubu už jsou. Skript zůstává jen jako popis jejich jmen.
+#
 # setup-github-secrets.sh – tajemství GitHub Actions pro repozitář usharik/statika-trener (převzato z Ear4Music2).
 #
 # Workflowy, které je čtou:

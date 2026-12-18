@@ -41,19 +41,24 @@ GOLDEN=1 npx vitest run src/model/golden.test.ts
 
 ## Konfigurace pro vydání (není v gitu)
 
-- `app/google-services.json` – Firebase projekt s aplikací `cz.usharik.statika` (bez něj se Firebase nezapne, sestavení projde).
-- `local.properties` nebo `~/.gradle/gradle.properties`:
-  ```properties
-  statika.admob.appId=ca-app-pub-…~…
-  statika.admob.bannerId=ca-app-pub-…/…
-  statika.admob.interstitialId=ca-app-pub-…/…
-  statika.signing.storeFile=/cesta/k/upload.jks
-  statika.signing.storePassword=…
-  statika.signing.keyAlias=…
-  statika.signing.keyPassword=…
-  ```
-  Bez nich release sestavení skončí chybou; zkušební release (CI, emulátor) s testovacími reklamami:
+Podpis, skutečná ID AdMob, konfigurace Firebase i klíče obchodů jsou v Infisicalu a do sestavení se dostanou jen
+přes `scripts/release.sh` (podrobně [AGENTS.md](AGENTS.md), oddíl „Release, signing & secrets“):
+
+```bash
+scripts/release.sh android build                                 # podepsaný AAB, ověřený podpis
+scripts/release.sh android deploy track:internal dry_run:true    # testy → AAB → kontroly Play, nic nezveřejní
+scripts/release.sh ios beta build:<N> dry_run:true               # podepsaný archiv, bez nahrání
+```
+
+- `app/build.gradle.kts` čte z prostředí `ANDROID_UPLOAD_KEYSTORE_PATH`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`,
+  `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD` a `ADMOB_APP_ID`, `ADMOB_BANNER_ID`,
+  `ADMOB_INTERSTITIAL_ID`. Záložní cesta jen pro ruční `./gradlew` (lanes ji nepoužívají, Gradle na ni upozorní):
+  klíče `statika.signing.*` a `statika.admob.*` v `local.properties` nebo `~/.gradle/gradle.properties`.
+  Volitelně tamtéž `statika.admob.testDevices` (ID vlastních zařízení, která i v release dostanou testovací reklamy).
+- Bez podpisu a ID AdMob release sestavení skončí chybou; zkušební release (CI, emulátor) s testovacími reklamami:
   `./gradlew :app:assembleRelease -Pstatika.allowTestAds=true`.
+- `app/src/release/google-services.json` (Firebase projekt s aplikací `cz.usharik.statika`) zapíše lane
+  `android build` z Infisicalu; bez něj se Firebase nezapne, ladicí sestavení projde.
 - Play Console: jednorázový produkt `remove_ads` a spotřební produkt `pdf_solution` (jedno stažení PDF s řešením, 29 Kč); zásady ochrany údajů: `https://usharik.github.io/statika-trener/privacy.html`.
 - Verze: soubor `VERSION` (`MAJOR.MINOR` → versionCode = MAJOR·100 + MINOR).
 
@@ -90,14 +95,18 @@ Co chybí pro App Store (nic z toho není v gitu):
 3. **Firebase**: iOS aplikace ve stejném projektu Firebase → `GoogleService-Info.plist` do `iosApp/Statika/`
    (je v `.gitignore`); bez něj je Firebase vypnutý.
 4. **Podpis**: certifikát Apple Distribution (tým `B7PSU5B367`) a provisioning profil **„Statika App Store“**
-   (Release je nastavený na ruční podpis s tímto jménem).
+   (Release je nastavený na ruční podpis s tímto jménem). Certifikát je v Infisicalu, profil si
+   `iosApp/upload-testflight.sh` stáhne z App Store Connect (`scripts/release.sh ios build build:<N>`).
 5. **Snímky pro obchod**: iPhone 6,9" a iPad 13" (UI testy je dělají na simulátorech těchto velikostí).
 
 ## Vydání do obchodů
 
-Postup prvního vydání (App Store i Google Play), workflow TestFlight / App Store Connect / Google Play,
-texty stránek a snímky: [iosApp/store/README.md](iosApp/store/README.md) a [docs/google-play/README.md](docs/google-play/README.md).
-Tajné klíče do GitHubu nastaví `./setup-github-secrets.sh` (bez `--apply` jen vypíše, co chybí).
+Vydává se lokálně přes fastlane: `scripts/release.sh android deploy track:<stopa>` a
+`scripts/release.sh ios beta build:<N>`, vždy nejdřív s `dry_run:true`; pravidla, lanes a umístění tajemství popisuje
+[AGENTS.md](AGENTS.md). Postup prvního vydání (App Store i Google Play), texty stránek a snímky:
+[iosApp/store/README.md](iosApp/store/README.md) a [docs/google-play/README.md](docs/google-play/README.md).
+Workflow `deploy.yml` a `testflight.yml` jsou jen ruční záložní cesta. `./setup-github-secrets.sh` (tajemství GitHubu
+z lokálních souborů) je zastaralý: zdrojem tajemství je Infisical, skript nespouštět.
 Kontrola textů a konfigurace: `python3 scripts/check_store.py`.
 
 ## Reklama

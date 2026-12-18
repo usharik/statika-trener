@@ -15,7 +15,7 @@ vendor/
 .bundle/
 *.jks
 *.keystore
-# klíče a výstupy fastlane / podpisu (setup-github-secrets.sh je čte z disku, do gitu nepatří)
+# klíče a výstupy fastlane / podpisu (tajemství jsou v Infisicalu; kdyby se tu objevila, do gitu nepatří)
 fastlane/.env
 fastlane/report.xml
 fastlane/README.md

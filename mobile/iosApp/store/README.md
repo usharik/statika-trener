@@ -7,20 +7,26 @@ a upravená na tuto aplikaci; při změně tam stojí za to porovnat obě.
 
 ## Klíče a podpis (Infisical, jako CzechQuiz, MySongbook a PhaserPrint)
 
-Certifikát Apple Distribution týmu a klíč App Store Connect API jsou v Infisicalu (projekt `2e201525-…` CzechQuizu,
-env `prod`): `/ios-signing` (`DIST_CERT_ID`, `DIST_P12_BASE64`, `DIST_P12_PASSWORD`) a `/app-store` (`ASC_KEY_ID`,
-`ASC_ISSUER_ID`, `ASC_KEY_P8`). Nic z toho není v repozitáři ani na disku; skripty je berou přes `infisical run`.
+Certifikát Apple Distribution týmu a klíč App Store Connect API jsou v Infisicalu (projekt Main `2e201525-…`,
+env `prod`): `/shared/apple` (`IOS_DIST_CERT_ID`, `IOS_DIST_P12_B64`, `IOS_DIST_P12_PASSWORD`, `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_P8`) a `/apps/statika/**`. Nic z toho není v repozitáři ani na disku; do prostředí je dává
+`msec` (`~/dev/mobile-secrets`), který volá `scripts/release.sh`. Pravidla a přehled lanes: [AGENTS.md](../../AGENTS.md).
 
-- `iosApp/upload-testflight.sh <build> [archive|upload|all]` – podepsaný archiv (dočasná klíčenka) a nahrání do
-  App Store Connect. Profil „Statika App Store“ stáhne přes API (při prvním běhu ho vytvořil). Verze = `mobile/VERSION`,
+- `scripts/release.sh ios build build:<N>` – podepsaný archiv (kontrola certifikátu a profilu), nic nenahrává;
+  `scripts/release.sh ios beta build:<N> dry_run:true` dělá totéž. `scripts/release.sh ios beta build:<N>` archiv
+  nahraje do App Store Connect (jen na výslovný pokyn vlastníka).
+- Obě lanes volají `iosApp/upload-testflight.sh <build> [archive|upload|all]` – podepsaný archiv (dočasná klíčenka)
+  a nahrání. Profil „Statika App Store“ stáhne přes API (při prvním běhu ho vytvořil). Verze = `mobile/VERSION`,
   build musí s každým nahráním růst. Hlídá Firebase plist, id AdMob a privacy manifesty jako `testflight.yml`.
 - `iosApp/store/asc.sh <příkaz>` – spustí příkaz s klíčem ASC (`ASC_KEY_PATH` = dočasný .p8), např.
   `iosApp/store/asc.sh python3 iosApp/store/tools/asc_setup.py --bundle-id cz.usharik.statika status`
-  (Python potřebuje `pyjwt cryptography`) nebo `iosApp/store/asc.sh bundle exec fastlane ios listing`.
-- `GoogleService-Info.plist` (Firebase projekt `statika-learn`) je jen lokálně v `iosApp/Statika/` (v .gitignore).
+  (Python potřebuje `pyjwt cryptography`). Stránku přes fastlane nahraje `scripts/release.sh ios listing`.
+- `GoogleService-Info.plist` (Firebase projekt `statika-learn`) zapisují lanes z Infisicalu do `iosApp/Statika/`
+  (v .gitignore).
 
-GitHub workflow `testflight.yml`, `asc-setup.yml` a `ios-screenshots.yml` dělají totéž na GitHubu, pokud jsou
-v repozitáři tajemství (`./setup-github-secrets.sh`); hlavní cesta je lokální.
+GitHub workflow `testflight.yml` je jen ruční záložní cesta (tagy ho nespouštějí); `asc-setup.yml` a
+`ios-screenshots.yml` se spouštějí ručně z karty Actions. Používají tajemství uložená v repozitáři na GitHubu;
+`./setup-github-secrets.sh`, který je tam nahrával z lokálních souborů, je zastaralý.
 
 ## Postup vydání
 
@@ -30,7 +36,7 @@ v repozitáři tajemství (`./setup-github-secrets.sh`); hlavní cesta je lokál
 2. `asc_setup.py` (přes `asc.sh`): `status` → `price-free` → `age-rating` (celý dotazník 2025: reklama ano, jinak nic)
    → `iap --spec iosApp/store/iap/remove_ads_statika.json` a `iap --spec iosApp/store/iap/pdf_solution_statika.json`
    → `review-notes --notes iosApp/store/review_notes.txt`.
-3. `iosApp/upload-testflight.sh <build>` → TestFlight; vyzkoušet reklamu, nákupy v sandboxu, obnovení, PDF, souhlas UMP.
+3. `scripts/release.sh ios beta build:<build>` → TestFlight; vyzkoušet reklamu, nákupy v sandboxu, obnovení, PDF, souhlas UMP.
 4. Snímky: `iosApp/store/capture_screenshots.sh` (simulátory iPhone Pro Max a iPad Pro 13", cs + ru) →
    `screenshots/<locale>/`, `iap/settings-remove-ads.png` a `iap/pdf-solution.png`; znovu `iap` (nahraje snímky ke kontrole).
 5. Stránka: `asc.sh /tmp/…/venv/bin/python iosApp/store/tools/asc_listing.py metadata|screenshots|review|availability`,
