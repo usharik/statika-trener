@@ -1,0 +1,36 @@
+# Dependabot updates. Agents merge them first thing in every task (AGENTS.md → "Before any task: merge Dependabot updates").
+version: 2
+updates:
+  # Web app in the repository root (React + Vite)
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # Mobile app (Kotlin Multiplatform): Gradle + version catalog mobile/gradle/libs.versions.toml
+  - package-ecosystem: gradle
+    directory: /mobile
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.compose*", "com.google.devtools.ksp*"]
+
+  # fastlane (release tooling): verify with the release dry run before merging
+  - package-ecosystem: bundler
+    directory: /mobile
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

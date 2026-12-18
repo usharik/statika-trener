@@ -26,7 +26,7 @@ Do this first, at the start of **every** task in this repository, before your ow
      report it and continue with the task.
 3. Never merge with failing or skipped checks, never use `--admin`, never push to a Dependabot branch.
 4. After merging, start your own work from the updated `origin/main` (`git fetch origin` and branch or rebase from it).
-Here: for updates of the web app in the repository root run `npm ci && npm test && npm run build`; for `mobile/` updates use "Local build and test" and the release dry run from [mobile/AGENTS.md](mobile/AGENTS.md) (run from `mobile/`). The repository has no `.github/dependabot.yml` yet, so normally there is nothing to merge.
+Here: for updates of the web app in the repository root run `npm ci && npm test && npm run build`; for `mobile/` updates use "Local build and test" and the release dry run from [mobile/AGENTS.md](mobile/AGENTS.md) (run from `mobile/`).
 
 - The repository root is the web app (React + TypeScript + Vite): `npm install`, `npm test`, `npm run build`;
   see [README.md](README.md). It is deployed to GitHub Pages by `.github/workflows/pages.yml` on push to `main`.
