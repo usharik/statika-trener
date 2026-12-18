@@ -26,13 +26,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import jwt
 
 API = "https://api.appstoreconnect.apple.com"
 
 
 def token() -> str:
     now = int(time.time())
+    import jwt  # here, not at the top: wrong arguments are refused before anything else is needed
     return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
                       Path(os.environ["ASC_KEY_PATH"]).read_text(), algorithm="ES256",
                       headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
@@ -418,7 +418,9 @@ def review_notes(app: str, notes_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # Strict arguments: an unknown or extra one (dry_run:true, --dry-run, a second command) ends with exit code 2
+    # before App Store Connect is contacted. There is no dry run: every command except `status` changes the store.
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--bundle-id", required=True)
     parser.add_argument("command", choices=["status", "price-free", "age-rating", "iap", "cancel-review", "attach-build", "submit", "review-notes", "set-version"])
     parser.add_argument("--notes", type=Path, help="review-notes: the text file with the notes for App Review")
@@ -427,6 +429,9 @@ def main():
     parser.add_argument("--version", help="set-version: the version string (default: mobile/VERSION)")
     parser.add_argument("--products", default="", help="submit: comma-separated product ids to submit with the version")
     args = parser.parse_args()
+    needed = {"iap": ("spec", "--spec"), "attach-build": ("build", "--build"), "review-notes": ("notes", "--notes")}
+    if args.command in needed and not getattr(args, needed[args.command][0]):
+        parser.error(f"{args.command} needs {needed[args.command][1]}")
     app = app_id(args.bundle_id)
     if args.command == "status":
         status(app)

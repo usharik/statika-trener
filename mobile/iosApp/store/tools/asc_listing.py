@@ -227,15 +227,33 @@ def verify(app: str):
     print("availability:", (avail or {}).get("data", {}).get("attributes") if avail else "none")
 
 
+USAGE = "usage: asc_listing.py metadata | screenshots [cs] [ru] | review | availability | verify"
+
+
 def main():
-    cmd = sys.argv[1]
+    # Strict arguments, checked before App Store Connect is contacted: an unknown command or an extra argument
+    # (dry_run:true, --dry-run …) is an error with exit code 2. There is no dry run: every command except
+    # `verify` changes the store page.
+    def refuse(message: str):
+        print(f"asc_listing.py: {message}\n{USAGE}", file=sys.stderr)
+        sys.exit(2)
+
+    if len(sys.argv) < 2:
+        refuse("no command")
+    cmd, extra = sys.argv[1], sys.argv[2:]
+    if cmd not in ("metadata", "screenshots", "review", "availability", "verify"):
+        refuse(f"unknown command {cmd!r}")
+    if cmd == "screenshots":
+        bad = [a for a in extra if a not in LOCALES]
+        if bad or len(set(extra)) != len(extra):
+            refuse(f"screenshots takes only locales ({', '.join(LOCALES)}), each once; got {extra}")
+    elif extra:
+        refuse(f"{cmd} takes no arguments, got {extra}")
     app = app_id()
     if cmd == "screenshots":
-        screenshots(app, sys.argv[2:])
-    elif cmd in ("metadata", "review", "availability", "verify"):
-        {"metadata": metadata, "review": review, "availability": availability, "verify": verify}[cmd](app)
+        screenshots(app, extra)
     else:
-        raise SystemExit(f"unknown command {cmd}")
+        {"metadata": metadata, "review": review, "availability": availability, "verify": verify}[cmd](app)
 
 
 if __name__ == "__main__":

@@ -127,6 +127,8 @@ Project specifics:
   | `.github/workflows/asc-setup.yml` | `status` | the same `asc_setup.py` commands with the GitHub secrets, manual only |
   | `setup-github-secrets.sh` | without `--apply` | deprecated; `--apply` overwrites the GitHub secrets. Do not run. |
 
+  `asc_setup.py` and `asc_listing.py` refuse an unknown or extra argument (`dry_run:true`, `--dry-run`) with exit
+  code 2 before they contact App Store Connect; they have no dry run, so do not expect one from an option.
   None of them uploads a build: binaries reach Play and TestFlight only through `android deploy` and `ios beta`
   (`iosApp/upload-testflight.sh` refuses its upload modes unless that lane started it). `iosApp/store/capture_screenshots.sh`,
   `scripts/check_store.py` and `iosApp/store/tools/lint_privacy_manifest.py` are local and touch no store.
