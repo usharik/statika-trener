@@ -53,6 +53,11 @@ App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `
 - **Helper scripts are as strict as the lanes.** A release helper such as `iosApp/upload-testflight.sh` takes exactly
   `<build> [archive|upload|all]`, defaults to `archive`, and exits 2 on any other or extra argument. In `archive` mode it
   changes nothing in App Store Connect (no profile or certificate creation); a missing profile is an error.
+  Upload modes run only when the real `ios beta` lane calls the script (it sets `MSEC_LANE_UPLOAD=1`); started by
+  hand, the script only archives.
+- **Store-admin scripts outside fastlane** (listing, screenshots, in-app products and prices, App Store Connect setup)
+  change the live store and have no dry-run guarantee. Run them only on the owner's explicit request, through
+  `msec run statika -- …`; read-only subcommands (status, show) are fine. Builds are never published by such scripts.
 - Deploy only through the fastlane lanes below. No manual uploads, no ad-hoc `curl`/API calls to Play or App Store Connect.
 - `fastlane/msec.rb` is an identical copy of `~/dev/mobile-secrets/templates/fastlane/msec.rb`. Do not edit it here.
 
@@ -112,9 +117,19 @@ Project specifics:
   Connect API, archive in `build/ios/Statika-<N>.xcarchive`. The archive-only mode sends nothing out
   (`SKIP_DSYM_UPLOAD=YES`: no dSYM upload to Crashlytics; that happens in the real `ios beta`). The iOS AdMob ids are not secrets and live in
   `iosApp/project.yml` (Release config). Needs Xcode, `xcodegen` and JDK 21.
-- `iosApp/store/asc.sh <command>` runs the App Store Connect helper scripts (`iosApp/store/tools/*.py`) with the API
-  key from Infisical (through `msec`); several of their subcommands change the store page or submit for review, so
-  use only the read-only ones (`status`, `verify`) unless the owner asks.
+- **Store-admin scripts of this repository** (outside fastlane; they change the live store and have no dry run):
+
+  | Script | Read-only | Changes the store (owner's explicit request only) |
+  |---|---|---|
+  | `iosApp/store/tools/asc_setup.py` | `status` | `price-free`, `age-rating`, `iap`, `review-notes`, `set-version`, `attach-build` (attaches an already uploaded build to the version), `submit` (sends the version for App Review), `cancel-review` |
+  | `iosApp/store/tools/asc_listing.py` | `verify` | `metadata`, `screenshots`, `review`, `availability` |
+  | `iosApp/store/asc.sh <command>` | wrapper only | runs the command with the App Store Connect key from Infisical (`msec run statika`); what changes depends on the command |
+  | `.github/workflows/asc-setup.yml` | `status` | the same `asc_setup.py` commands with the GitHub secrets, manual only |
+  | `setup-github-secrets.sh` | without `--apply` | deprecated; `--apply` overwrites the GitHub secrets. Do not run. |
+
+  None of them uploads a build: binaries reach Play and TestFlight only through `android deploy` and `ios beta`
+  (`iosApp/upload-testflight.sh` refuses its upload modes unless that lane started it). `iosApp/store/capture_screenshots.sh`,
+  `scripts/check_store.py` and `iosApp/store/tools/lint_privacy_manifest.py` are local and touch no store.
 - The expected upload certificate SHA-256 starts `F7:3A:39:D7` and ends `E7:77` (full value: `ANDROID_UPLOAD_CERT_SHA256`).
 
 Before pushing a change that touches the build, signing, versions or fastlane, run:

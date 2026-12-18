@@ -40,10 +40,12 @@ GitHub workflow `testflight.yml` je jen ruční záložní cesta (tagy ho nespou
 3. `scripts/release.sh ios beta build:<build>` → TestFlight; vyzkoušet reklamu, nákupy v sandboxu, obnovení, PDF, souhlas UMP.
 4. Snímky: `iosApp/store/capture_screenshots.sh` (simulátory iPhone Pro Max a iPad Pro 13", cs + ru) →
    `screenshots/<locale>/`, `iap/settings-remove-ads.png` a `iap/pdf-solution.png`; znovu `iap` (nahraje snímky ke kontrole).
-5. Stránka: `asc.sh /tmp/…/venv/bin/python iosApp/store/tools/asc_listing.py metadata|screenshots|review|availability`,
-   kontrola `verify` (Python s `pyjwt`, `cryptography`; fastlane tu není). Dostupnost: všude kromě Číny (ICP, formuláře
-   App Compliance pro AI a Security Assessment, AdMob tam nefunguje). Štítek App Privacy ručně podle
-   `fastlane/app_privacy_details.json` a **Publish** – uložené, ale nepublikované odpovědi `submit` odmítne.
+5. Stránka: texty a snímky nahraje lane `scripts/release.sh ios listing` (jen texty `skip_screenshots:true`, jen snímky
+   `skip_metadata:true`), štítek App Privacy lane `bundle exec fastlane ios privacy` (Apple ID správce + 2FA, zdroj
+   `fastlane/app_privacy_details.json`; štítek se hned zveřejní – uložené, ale nepublikované odpovědi `submit` odmítne).
+   Python jen pro to, co lanes neumějí: `asc.sh <python> iosApp/store/tools/asc_listing.py review|availability`
+   a kontrola `verify` (potřebuje `pyjwt`, `cryptography`). Dostupnost: všude kromě Číny (ICP, formuláře
+   App Compliance pro AI a Security Assessment, AdMob tam nefunguje).
 6. `attach-build --build <číslo>` → `submit --products remove_ads_statika,pdf_solution_statika`
    (první nákupy v aplikaci jdou ke kontrole spolu s verzí). Vydání ručně; po vydání AdMob → „Add app store listing“.
 
