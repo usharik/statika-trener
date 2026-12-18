@@ -29,8 +29,9 @@ App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `
 - **Never create** `keystore.properties`, `pc-api-key.json`, `*.jks` / `*.keystore`, `AuthKey_*.p8`, or `signing.*`
   entries in `local.properties`. If a build cannot find a secret, the fix is to run it through `scripts/release.sh`.
 - **Never commit** `google-services.json` or `GoogleService-Info.plist`. They are git-ignored and are written from
-  Infisical by `Msec.firebase!` during `android build` (or by `msec firebase statika [<git-toplevel>]`; pass the
-  toplevel when you work in a git worktree). Do not remove them from `.gitignore`.
+  Infisical by `Msec.firebase!` during `android build` and `ios build` / `ios beta` (or by
+  `msec firebase statika [<git-toplevel>]`; pass the toplevel when you work in a git worktree). Do not remove them
+  from `.gitignore`.
 - **Always run `dry_run:true` first. Do a real upload only when the owner explicitly asks for it** in the current task.
   A dry run publishes nothing: it does not commit a Play edit and does not upload to App Store Connect.
   The option is strict: only `dry_run:true` (or `1`/`yes`) is a dry run and only an absent option or
@@ -65,7 +66,7 @@ App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `
 
 ```bash
 bundle install                          # once
-bundle exec fastlane android test       # unit tests (+ lint where the project has it)
+bundle exec fastlane android test       # :shared:jvmTest (this project has no lint step)
 ```
 
 Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build and test locally first. GitHub Actions
@@ -84,10 +85,10 @@ Day-to-day Gradle/Xcode work (debug builds, unit tests) needs no secrets. Build 
 
 | Command | What it does |
 |---|---|
-| `bundle exec fastlane android test` | Local unit tests. No secrets. |
+| `bundle exec fastlane android test` | Local unit tests (`:shared:jvmTest`). No secrets. |
 | `scripts/release.sh android build dry_run:true` | Checks the environment, writes the Firebase config, builds the signed release AAB, verifies its signing certificate against `ANDROID_UPLOAD_CERT_SHA256`. Uploads nothing. (Without `dry_run:true` the build itself is the same, but the Crashlytics plugin sends the R8 mapping file to Firebase.) |
 | `scripts/release.sh android deploy track:internal dry_run:true` | test → build → read-only Play access check → Play validation of the AAB (`validate_only`, only if the versionCode is new). Publishes nothing. |
-| `scripts/release.sh android deploy track:internal` | test → build → **real upload** to the track. Only on the owner's explicit request. |
+| `scripts/release.sh android deploy track:internal` | test → build → **real upload** to the track. Only on the owner's explicit request. Options of `deploy`: `track:internal\|alpha\|beta\|production` (default `internal`), `skip_tests:true` (skips the test step), `dry_run:true`. |
 | `scripts/release.sh ios build build:<N>` | Signed archive only (checks certificate and provisioning profile). |
 | `scripts/release.sh ios beta build:<N> dry_run:true` | Same as `ios build`: archive, no upload. |
 | `scripts/release.sh ios beta build:<N>` | Archive + **real upload** to TestFlight. Only on the owner's explicit request. |
@@ -99,7 +100,7 @@ Other lanes in `fastlane/Fastfile` (read their `desc` before using them):
 | `scripts/release.sh android internal …` | Old name of `android deploy` (same options, same checks). |
 | `scripts/release.sh android metadata dry_run:true` / `android listing dry_run:true` | Play store page (texts + graphics / texts only): Play only validates the changes in an edit that is never committed. |
 | `scripts/release.sh android metadata` / `android listing` | **Publishes the Play listing**: only on the owner's request. |
-| `scripts/release.sh ios listing [skip_screenshots:true]` | App Store page (texts, screenshots) through `deliver`; submits nothing for review. Changes the page: only on the owner's request. No dry run: with `dry_run:true` the lane stops before any change. |
+| `scripts/release.sh ios listing [skip_screenshots:true] [skip_metadata:true] [version:<X.Y>]` | App Store page (texts, screenshots) through `deliver`; submits nothing for review. `skip_screenshots:true` uploads only the texts, `skip_metadata:true` only the screenshots; `version:` is the App Store version (default: `mobile/VERSION`). Changes the page: only on the owner's request. No dry run: with `dry_run:true` the lane stops before any change. |
 | `bundle exec fastlane ios privacy` | App Privacy label; needs the owner's Apple ID (`FASTLANE_USER`) and 2FA, so the owner runs it. No dry run: with `dry_run:true` it stops before any change. |
 
 Project specifics:

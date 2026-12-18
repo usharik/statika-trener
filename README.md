@@ -61,10 +61,12 @@ Nápovědy nikdy neříkají „špatně“: nejdřív připomenou princip, pak 
 
 ## Mobilní aplikace
 
-Android aplikace (Kotlin Multiplatform + Compose, připravená i pro iOS) je v adresáři [`mobile/`](mobile/README.md).
+Aplikace pro Android a iOS (Kotlin Multiplatform + Compose) je v adresáři [`mobile/`](mobile/README.md);
+pravidla pro její sestavení a vydání: [`mobile/AGENTS.md`](mobile/AGENTS.md).
 Generátor úloh je s webem shodný – stejné číslo úlohy dává v obou stejnou úlohu.
 
 ## Nasazení
 
 Každý push do `main` spustí GitHub Actions (`.github/workflows/pages.yml`): testy → build → GitHub Pages.
-Změny v `mobile/` (nebo v `src/model/`) navíc sestaví Android aplikaci a spustí její testy (`.github/workflows/android.yml`).
+Změny v `mobile/` (nebo v `src/model/`) navíc sestaví a otestují mobilní aplikaci (`.github/workflows/android.yml`,
+`.github/workflows/ios.yml`); do obchodů ji žádný workflow sám nevydává (viz `mobile/AGENTS.md`).

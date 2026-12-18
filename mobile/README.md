@@ -24,7 +24,13 @@ platformách stejně; platformy dodávají jen tenké adaptéry s voláním SDK:
 cd mobile
 ./gradlew :shared:jvmTest          # generátor (18 000 úloh), rozbor rovnic, kroky, shoda s webem
 ./gradlew :app:assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:bundleRelease       # AAB pro Google Play
+```
+
+Podepsaný AAB pro Google Play se nesestavuje přímým `./gradlew :app:bundleRelease` (bez tajemství z Infisicalu skončí
+chybou), ale přes fastlane – viz „Konfigurace pro vydání“ níže:
+
+```bash
+scripts/release.sh android build dry_run:true   # app/build/outputs/bundle/release/app-release.aab
 ```
 
 Úlohu lze otevřít zvenku: `adb shell am start -n cz.usharik.statika.debug/cz.usharik.statika.MainActivity --ei seed 12345`.

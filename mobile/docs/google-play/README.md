@@ -22,8 +22,10 @@ Verze je `mobile/VERSION` (versionCode = MAJOR·100 + MINOR) – před každým 
 Záložní cesta, když není k dispozici vlastníkův Mac: `.github/workflows/deploy.yml` (Actions → *Deploy to Google Play*,
 jen ručně; tagy ho už nespouštějí) dělá totéž s tajemstvími GitHubu a navíc nahraje mapping R8.
 
-**První AAB nahrát ručně** v Play Console (Testování → Interní testování → Vytvořit verzi): Google teprve tím
+**První AAB se nahrával ručně** v Play Console (Testování → Interní testování → Vytvořit verzi): Google teprve tím
 přiřadí balíček k aplikaci a zapne podepisování aplikací Google Play; teprve pak smí nahrávat servisní účet.
+U této aplikace je to dávno hotové (je vydaná v obchodě): další buildy se ručně nenahrávají, jdou jen přes
+`scripts/release.sh android deploy`.
 
 ## Data safety (Zabezpečení údajů) – odpovědi
 
