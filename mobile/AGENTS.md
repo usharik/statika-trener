@@ -1,5 +1,7 @@
 # Statika · nosníky — mobile app (agent instructions)
 
+**First step of every task:** merge the open Dependabot PRs as described in [../AGENTS.md](../AGENTS.md) → "Before any task: merge Dependabot updates".
+
 Kotlin Multiplatform + Compose Multiplatform app for Android and iOS: `:shared` (model, trainer logic, UI, tests),
 `:app` (Android), `iosApp/` (XcodeGen project + Swift bridges). Architecture, build and test commands, store pages:
 [README.md](README.md), [iosApp/store/README.md](iosApp/store/README.md),
