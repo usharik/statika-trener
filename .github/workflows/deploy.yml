@@ -1,7 +1,9 @@
 name: Deploy to Google Play
 
-# Podepsaný AAB do Google Play přes servisní účet (převzato z Ear4Music2 .github/workflows/deploy.yml).
-# Jen ručně (Actions → Deploy to Google Play → zvolit stopu), nebo tagem android-v<cokoli> → stopa internal.
+# Fallback only. Primary path: local `scripts/release.sh android deploy track:<track>` (Infisical + fastlane), from mobile/.
+# Záložní cesta pro případ, že vlastníkův Mac není k dispozici: podepsaný AAB do Google Play přes servisní účet
+# s tajemstvími GitHubu (převzato z Ear4Music2 .github/workflows/deploy.yml).
+# Jen ručně (Actions → Deploy to Google Play → zvolit stopu); samo se nespouští, tagy ho nespouštějí.
 # Verze = mobile/VERSION (versionCode = MAJOR*100 + MINOR – před každým nahráním zvýšit).
 # Release bez skutečných ID AdMob nebo podpisu Gradle odmítne (app/build.gradle.kts), tady se proto předávají vždy.
 on:
@@ -25,9 +27,6 @@ on:
         description: 'Что нового (русский, до 500 символов)'
         required: false
         default: 'Исправления ошибок и улучшения.'
-  push:
-    tags:
-      - 'android-v*'
 
 permissions:
   contents: write  # GitHub release u tagu
@@ -75,7 +74,7 @@ jobs:
         run: |
           missing=0
           for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD FIREBASE_CONFIG_JSON PLAY_JSON ADMOB_APP_ID ADMOB_BANNER_ID ADMOB_INTERSTITIAL_ID; do
-            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (see mobile/setup-github-secrets.sh)"; missing=1; }
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (GitHub secrets of this fallback; see mobile/AGENTS.md)"; missing=1; }
           done
           case "$ADMOB_APP_ID" in ca-app-pub-3940256099942544*) echo "::error::ANDROID_ADMOB_APP_ID is Google's test id"; missing=1;; esac
           exit $missing
@@ -115,25 +114,17 @@ jobs:
       - name: Tests
         run: ./gradlew :shared:jvmTest --no-daemon --console=plain
 
+      # app/build.gradle.kts čte podpis a ID AdMob z prostředí (stejná jména jako lokálně přes msec)
       - name: Build release AAB
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_UPLOAD_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ADMOB_APP_ID: ${{ secrets.ANDROID_ADMOB_APP_ID }}
           ADMOB_BANNER_ID: ${{ secrets.ANDROID_ADMOB_BANNER_ID }}
           ADMOB_INTERSTITIAL_ID: ${{ secrets.ANDROID_ADMOB_INTERSTITIAL_ID }}
-        run: |
-          ./gradlew :app:bundleRelease \
-            -Pstatika.signing.storeFile="$RUNNER_TEMP/release-keystore.jks" \
-            -Pstatika.signing.storePassword="$KEYSTORE_PASSWORD" \
-            -Pstatika.signing.keyAlias="$KEY_ALIAS" \
-            -Pstatika.signing.keyPassword="$KEY_PASSWORD" \
-            -Pstatika.admob.appId="$ADMOB_APP_ID" \
-            -Pstatika.admob.bannerId="$ADMOB_BANNER_ID" \
-            -Pstatika.admob.interstitialId="$ADMOB_INTERSTITIAL_ID" \
-            --no-daemon \
-            --stacktrace
+        run: ./gradlew :app:bundleRelease --no-daemon --stacktrace
 
       - name: Determine release track and notes
         id: release

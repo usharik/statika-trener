@@ -1,13 +1,13 @@
 name: TestFlight
 
-# Sestaví podepsanou iOS aplikaci a nahraje ji do App Store Connect, kde se po zpracování objeví v TestFlightu.
-# Převzato z Ear4Music2 (.github/workflows/testflight.yml). Jen ručně (Actions → TestFlight → Run workflow) nebo
-# tagem ios-v<cokoli> (z jakékoli větve). Číslo buildu = číslo běhu, verze = mobile/VERSION (jeden zdroj pravdy
-# s Androidem; přepíše MARKETING_VERSION z mobile/iosApp/project.yml).
+# Fallback only. Primary path: local `scripts/release.sh ios beta build:<N>` (Infisical + fastlane), from mobile/.
+# Záložní cesta pro případ, že vlastníkův Mac není k dispozici: sestaví podepsanou iOS aplikaci a nahraje ji do
+# App Store Connect, kde se po zpracování objeví v TestFlightu. Převzato z Ear4Music2 (.github/workflows/testflight.yml).
+# Jen ručně (Actions → TestFlight → Run workflow); samo se nespouští, tagy ho nespouštějí. Číslo buildu = číslo běhu
+# (pozor: musí být vyšší než poslední lokálně nahraný build), verze = mobile/VERSION (jeden zdroj pravdy s Androidem;
+# přepíše MARKETING_VERSION z mobile/iosApp/project.yml).
 on:
   workflow_dispatch:
-  push:
-    tags: [ 'ios-v*' ]
 
 concurrency:
   group: testflight
@@ -54,7 +54,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
           for v in P12 P12_PASSWORD PROFILE API_KEY ASC_KEY_ID; do
-            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (see mobile/setup-github-secrets.sh)"; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (GitHub secrets of this fallback; see mobile/AGENTS.md)"; exit 1; }
           done
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
