@@ -1,13 +1,18 @@
 name: TestFlight
 
-# Sestaví podepsanou iOS aplikaci a nahraje ji do App Store Connect, kde se po zpracování objeví v TestFlightu.
-# Převzato z Ear4Music2 (.github/workflows/testflight.yml). Jen ručně (Actions → TestFlight → Run workflow) nebo
-# tagem ios-v<cokoli> (z jakékoli větve). Číslo buildu = číslo běhu, verze = mobile/VERSION (jeden zdroj pravdy
-# s Androidem; přepíše MARKETING_VERSION z mobile/iosApp/project.yml).
+# Fallback only. Primary path: local `scripts/release.sh ios beta build:<N>` (Infisical + fastlane), from mobile/.
+# Záložní cesta pro případ, že vlastníkův Mac není k dispozici: sestaví podepsanou iOS aplikaci a nahraje ji do
+# App Store Connect, kde se po zpracování objeví v TestFlightu. Převzato z Ear4Music2 (.github/workflows/testflight.yml).
+# Jen ručně (Actions → TestFlight → Run workflow); samo se nespouští, tagy ho nespouštějí. Číslo buildu se zadává
+# při spuštění (vstup build: musí být vyšší než každý už nahraný build, i ten lokální), verze = mobile/VERSION (jeden zdroj pravdy s Androidem;
+# přepíše MARKETING_VERSION z mobile/iosApp/project.yml).
 on:
   workflow_dispatch:
-  push:
-    tags: [ 'ios-v*' ]
+    inputs:
+      build:
+        description: 'Build number (CURRENT_PROJECT_VERSION): above every build already in App Store Connect'
+        required: true
+        type: string
 
 concurrency:
   group: testflight
@@ -21,7 +26,16 @@ jobs:
   upload:
     runs-on: macos-latest
     timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ inputs.build }}
     steps:
+      # vstup jde jen přes prostředí (ne přímo do skriptu) a musí to být kladné celé číslo
+      - name: Check build number
+        working-directory: .
+        run: |
+          case "$BUILD_NUMBER" in ""|0*|*[!0-9]*) echo "::error::build must be a positive integer without leading zeros"; exit 1 ;; esac
+          [ ${#BUILD_NUMBER} -le 9 ] || { echo "::error::build number is too long"; exit 1; }
+
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -54,7 +68,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
           for v in P12 P12_PASSWORD PROFILE API_KEY ASC_KEY_ID; do
-            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (see mobile/setup-github-secrets.sh)"; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set (GitHub secrets of this fallback; see mobile/AGENTS.md)"; exit 1; }
           done
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
@@ -109,7 +123,7 @@ jobs:
       - name: Archive
         run: |
           VERSION=$(tr -d '[:space:]' < VERSION)
-          echo "Version $VERSION, build ${{ github.run_number }}"
+          echo "Version $VERSION, build $BUILD_NUMBER"
           (cd iosApp && xcodegen generate)
           xcodebuild archive \
             -project iosApp/Statika.xcodeproj \
@@ -118,7 +132,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Statika.xcarchive" \
             MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       # Neplatný privacy manifest App Store Connect odmítne až po nahrání (ITMS-91064, TN3181): kontrola archivu předem.
       # Tracking = true potřebuje domény, domény potřebují tracking = true. Aplikace nežádá App Tracking Transparency,

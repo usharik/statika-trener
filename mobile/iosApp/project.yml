@@ -55,7 +55,8 @@ targets:
           export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || /usr/libexec/java_home)}"
           ./gradlew :shared:embedAndSignAppleFrameworkForXcode
     postBuildScripts:
-      # dSYM do Crashlytics jen u buildů pro App Store s Firebase plistem.
+      # dSYM do Crashlytics jen u buildů pro App Store s Firebase plistem; SKIP_DSYM_UPLOAD=YES (zkušební archiv,
+      # upload-testflight.sh v režimu archive) nic neodesílá.
       - name: Upload dSYMs to Crashlytics
         basedOnDependencyAnalysis: false
         inputFiles:
@@ -65,7 +66,7 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist
           - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
         script: |
-          if [ "$CONFIGURATION" = "Release" ] && [ -f "$SRCROOT/Statika/GoogleService-Info.plist" ]; then
+          if [ "$CONFIGURATION" = "Release" ] && [ "${SKIP_DSYM_UPLOAD:-}" != YES ] && [ -f "$SRCROOT/Statika/GoogleService-Info.plist" ]; then
             "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
           else
             echo "Crashlytics upload skipped"

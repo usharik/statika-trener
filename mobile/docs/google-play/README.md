@@ -10,14 +10,17 @@ Struktura `metadata/android/<locale>/` je formát fastlane supply (stejně jako 
 | `metadata/android/<locale>/full_description.txt` | Úplný popis | 4000 |
 | `../../distribution/whatsnew/whatsnew-<locale>` | Co je nového (deploy.yml je přepíše z formuláře) | 500 |
 
-Build do interního testování nahraje `bundle exec fastlane android internal`, texty a grafiku `bundle exec fastlane android metadata` (z `mobile/`, klíč servisního účtu `pc-api-key.json` jako u ostatních aplikací – viz `fastlane/Appfile`).
+Build do interního testování nahraje `scripts/release.sh android deploy track:internal` (nejdřív s `dry_run:true`), texty a grafiku `scripts/release.sh android metadata` (z `mobile/`; klíč servisního účtu, podpis i ID AdMob jdou z Infisicalu – viz [AGENTS.md](../../AGENTS.md)).
 Limity hlídá `python3 scripts/check_store.py`.
 
 ## Vydání
 
-`.github/workflows/deploy.yml` (Actions → *Deploy to Google Play*, nebo tag `android-v<cokoli>` → stopa internal):
-testy, podepsaný AAB, nahrání do zvolené stopy s „Co je nového“ v obou jazycích, mapping R8 pro čitelné pády.
+Lokálně z `mobile/`: `scripts/release.sh android deploy track:<stopa>` – testy, podepsaný AAB (ověřený podpis),
+nahrání do zvolené stopy s „Co je nového“ z `distribution/whatsnew/`. Předtím vždy `dry_run:true` (nic nezveřejní).
 Verze je `mobile/VERSION` (versionCode = MAJOR·100 + MINOR) – před každým vydáním ji zvýšit.
+
+Záložní cesta, když není k dispozici vlastníkův Mac: `.github/workflows/deploy.yml` (Actions → *Deploy to Google Play*,
+jen ručně; tagy ho už nespouštějí) dělá totéž s tajemstvími GitHubu a navíc nahraje mapping R8.
 
 **První AAB nahrát ručně** v Play Console (Testování → Interní testování → Vytvořit verzi): Google teprve tím
 přiřadí balíček k aplikaci a zapne podepisování aplikací Google Play; teprve pak smí nahrávat servisní účet.

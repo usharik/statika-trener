@@ -23,13 +23,27 @@ if (hasFirebaseConfig) {
 val versionStr = rootProject.file("VERSION").readText().trim()
 val (vMajor, vMinor) = versionStr.split(".").map { it.toInt() }
 
-// Skutečná ID AdMob a podpisový klíč se čtou z local.properties nebo ~/.gradle/gradle.properties
-// (klíče statika.*). Bez nich se použijí testovací ID Googlu.
+// Skutečná ID AdMob a podpisový klíč:
+//  1) z prostředí – Infisical přes `scripts/release.sh` (msec): ANDROID_UPLOAD_* a ADMOB_*; tak se sestavuje vydání;
+//  2) záložní cesta jen pro ruční `./gradlew`: klíče statika.* v local.properties nebo ~/.gradle/gradle.properties
+//     (resp. -Pstatika.*). Podpis z ní se použije, jen když není ANDROID_UPLOAD_KEYSTORE_PATH, a ohlásí se varováním.
+// Bez obojího se použijí testovací ID Googlu a release zůstane nepodepsaný (viz kontrola níže).
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 fun secret(name: String): String? = localProps.getProperty(name) ?: providers.gradleProperty(name).orNull
+fun env(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+
+// Zkouška nanečisto (fastlane `dry_run:true` → -Pmsec.dryRun=true) nesmí nic poslat ani do Firebase:
+// plugin Crashlytics jinak nahrává mapping R8 při každém release sestavení.
+val msecDryRun = providers.gradleProperty("msec.dryRun").map { it == "true" }.getOrElse(false)
+
+val envKeystore = env("ANDROID_UPLOAD_KEYSTORE_PATH")
+val legacyKeystore = if (envKeystore == null) secret("statika.signing.storeFile") else null
+val admobAppId = env("ADMOB_APP_ID") ?: secret("statika.admob.appId")
+val admobBannerId = env("ADMOB_BANNER_ID") ?: secret("statika.admob.bannerId")
+val admobInterstitialId = env("ADMOB_INTERSTITIAL_ID") ?: secret("statika.admob.interstitialId")
 
 val testAppId = "ca-app-pub-3940256099942544~3347511713"
 val testBanner = "ca-app-pub-3940256099942544/6300978111"
@@ -48,9 +62,19 @@ gradle.taskGraph.whenReady {
     val release = allTasks.any { it.project == project && (it.name == "bundleRelease" || it.name == "assembleRelease") }
     val allowed = providers.gradleProperty("statika.allowTestAds").orNull == "true"
     if (release && !allowed) {
-        val missing = listOf("statika.admob.appId", "statika.admob.bannerId", "statika.admob.interstitialId", "statika.signing.storeFile")
-            .filter { secret(it) == null }
-        if (missing.isNotEmpty()) throw GradleException("Release bez $missing – doplň je do local.properties, nebo zkušebně -Pstatika.allowTestAds=true")
+        val missing = listOfNotNull(
+            "ADMOB_APP_ID".takeIf { admobAppId == null },
+            "ADMOB_BANNER_ID".takeIf { admobBannerId == null },
+            "ADMOB_INTERSTITIAL_ID".takeIf { admobInterstitialId == null },
+            "ANDROID_UPLOAD_KEYSTORE_PATH".takeIf { envKeystore == null && legacyKeystore == null },
+        )
+        if (missing.isNotEmpty()) throw GradleException(
+            "Release bez $missing – spusť ho přes scripts/release.sh (Infisical), nebo zkušebně -Pstatika.allowTestAds=true"
+        )
+    }
+    if (release && legacyKeystore != null) {
+        logger.warn("WARNING: legacy signing – release se podepisuje klíčem ze statika.signing.* (local.properties / -P), " +
+            "ne z Infisicalu. Vydání do obchodu jde jen přes scripts/release.sh.")
     }
 }
 
@@ -74,10 +98,18 @@ android {
     }
 
     signingConfigs {
-        val storeFile = secret("statika.signing.storeFile")
-        if (storeFile != null) {
+        if (envKeystore != null) {
+            // Infisical (msec): klíč pro nahrávání do Google Play
             create("release") {
-                this.storeFile = file(storeFile)
+                storeFile = file(envKeystore)
+                storePassword = providers.environmentVariable("ANDROID_UPLOAD_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_UPLOAD_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ANDROID_UPLOAD_KEY_PASSWORD").get()
+            }
+        } else if (legacyKeystore != null) {
+            // záložní cesta (ruční sestavení); lanes pro vydání ji nepoužívají
+            create("release") {
+                storeFile = file(legacyKeystore)
                 storePassword = secret("statika.signing.storePassword")
                 keyAlias = secret("statika.signing.keyAlias")
                 keyPassword = secret("statika.signing.keyPassword")
@@ -97,9 +129,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
-            manifestPlaceholders["ADMOB_APP_ID"] = secret("statika.admob.appId") ?: testAppId
-            buildConfigField("String", "BANNER_ID", "\"${secret("statika.admob.bannerId") ?: testBanner}\"")
-            buildConfigField("String", "INTERSTITIAL_ID", "\"${secret("statika.admob.interstitialId") ?: testInterstitial}\"")
+            if (hasFirebaseConfig) {
+                configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                    mappingFileUploadEnabled = !msecDryRun
+                }
+            }
+            manifestPlaceholders["ADMOB_APP_ID"] = admobAppId ?: testAppId
+            buildConfigField("String", "BANNER_ID", "\"${admobBannerId ?: testBanner}\"")
+            buildConfigField("String", "INTERSTITIAL_ID", "\"${admobInterstitialId ?: testInterstitial}\"")
         }
     }
     compileOptions {

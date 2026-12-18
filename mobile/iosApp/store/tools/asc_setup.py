@@ -26,13 +26,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import jwt
 
 API = "https://api.appstoreconnect.apple.com"
 
 
 def token() -> str:
     now = int(time.time())
+    import jwt  # here, not at the top: wrong arguments are refused before anything else is needed
     return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
                       Path(os.environ["ASC_KEY_PATH"]).read_text(), algorithm="ES256",
                       headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
@@ -418,15 +418,30 @@ def review_notes(app: str, notes_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # Strict arguments: an unknown or extra one (dry_run:true, --dry-run, a second command) ends with exit code 2
+    # before App Store Connect is contacted. There is no dry run: every command except `status` changes the store.
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--bundle-id", required=True)
     parser.add_argument("command", choices=["status", "price-free", "age-rating", "iap", "cancel-review", "attach-build", "submit", "review-notes", "set-version"])
     parser.add_argument("--notes", type=Path, help="review-notes: the text file with the notes for App Review")
     parser.add_argument("--spec", type=Path, help="iap: the JSON file describing the product")
     parser.add_argument("--build", help="attach-build: the build number")
     parser.add_argument("--version", help="set-version: the version string (default: mobile/VERSION)")
-    parser.add_argument("--products", default="", help="submit: comma-separated product ids to submit with the version")
+    parser.add_argument("--products", help="submit: comma-separated product ids to submit with the version")
     args = parser.parse_args()
+    # Every command takes only its own options, each at most once. An option of another command would be silently
+    # ignored (`submit --build 42` would submit whatever build is attached), so it is refused instead.
+    own = {"iap": ["spec"], "attach-build": ["build"], "submit": ["products"], "set-version": ["version"], "review-notes": ["notes"]}
+    allowed = own.get(args.command, [])
+    for name in ("notes", "spec", "build", "version", "products"):
+        if getattr(args, name) is not None and name not in allowed:
+            parser.error(f"{args.command} does not take --{name}" + (f" (only --{', --'.join(allowed)})" if allowed else " (it takes no options)"))
+    for name in ("bundle-id", "notes", "spec", "build", "version", "products"):
+        if sum(1 for a in sys.argv[1:] if a == f"--{name}" or a.startswith(f"--{name}=")) > 1:
+            parser.error(f"--{name} is given more than once")
+    needed = {"iap": ("spec", "--spec"), "attach-build": ("build", "--build"), "review-notes": ("notes", "--notes")}
+    if args.command in needed and not getattr(args, needed[args.command][0]):
+        parser.error(f"{args.command} needs {needed[args.command][1]}")
     app = app_id(args.bundle_id)
     if args.command == "status":
         status(app)
@@ -445,7 +460,7 @@ def main():
             parser.error("attach-build needs --build")
         attach_build(app, args.build)
     elif args.command == "submit":
-        submit(app, [p for p in args.products.split(",") if p])
+        submit(app, [p for p in (args.products or "").split(",") if p])
     elif args.command == "set-version":
         set_version(app, args.version or (Path(__file__).resolve().parents[3] / "VERSION").read_text().strip())
     elif args.command == "review-notes":

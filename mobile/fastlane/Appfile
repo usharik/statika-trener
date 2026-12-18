@@ -1,3 +1,4 @@
-# JSON servisního účtu Google Play (stejný jako u MySongbook, CzechDeclensionQuiz a XeroxPhaserPrint), v .gitignore
-json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"] || File.expand_path("../pc-api-key.json", __dir__))
+# JSON servisního účtu Google Play: dočasný soubor z Infisicalu (msec), cesta v PLAY_STORE_JSON_KEY_PATH.
+# Lanes, které mluví s Play, se proto spouštějí přes scripts/release.sh.
+json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"])
 package_name("cz.usharik.statika")

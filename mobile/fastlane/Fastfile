@@ -1,16 +1,116 @@
-# Stránky aplikace v obchodech: texty, URL, kategorie a snímky. Nic se neodesílá ke kontrole a nenahrává se binárka
-# (buildy jdou přes .github/workflows/testflight.yml a deploy.yml). Převzato z Ear4Music2 (fastlane/Fastfile).
-# Spouštět z adresáře mobile/.
-#
-# App Store – klíč ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (.p8 klíče App Store Connect API) v prostředí
-# nebo v fastlane/.env (je v .gitignore):
-#   fastlane ios listing                         # vše (texty iosApp/store/metadata, snímky iosApp/store/screenshots)
-#   fastlane ios listing skip_screenshots:true   # jen texty
-#   fastlane ios listing skip_metadata:true      # jen snímky (deliver po textech první verze končí „No data“, fastlane#20538)
-#   fastlane ios privacy                         # štítek App Privacy z app_privacy_details.json (Apple ID + 2FA)
-#
+# Vydání a stránky v obchodech. Tajemství jdou z Infisicalu: každou lane, která podepisuje nebo mluví s obchodem,
+# spouštěj přes scripts/release.sh (= `msec run statika -- bundle exec fastlane …`), z adresáře mobile/.
+# `android test` tajemství nepotřebuje.
+#   bundle exec fastlane android test                              # testy sdíleného kódu
+#   scripts/release.sh android build dry_run:true                  # podepsaný AAB, ověřený podpis; nic nikam neposílá
+#   scripts/release.sh android deploy track:internal dry_run:true  # testy → AAB → kontroly Play; nic nezveřejní
+#   scripts/release.sh android deploy track:internal               # testy → AAB → nahrání do stopy
+#   scripts/release.sh android metadata                            # texty, ikona, feature graphic a snímky (cs-CZ, ru-RU)
+#   scripts/release.sh android listing                             # jen texty (obě: dry_run:true = jen ověření v Play)
+#   scripts/release.sh ios build build:<N>                         # podepsaný archiv (kontrola certifikátu a profilu)
+#   scripts/release.sh ios beta build:<N> dry_run:true             # totéž: archiv, bez nahrání
+#   scripts/release.sh ios beta build:<N>                          # archiv + nahrání do TestFlightu
+#   scripts/release.sh ios listing                                 # stránka App Store (texty iosApp/store/metadata, snímky)
+#   scripts/release.sh ios listing skip_screenshots:true           # jen texty
+#   scripts/release.sh ios listing skip_metadata:true              # jen snímky (deliver po textech první verze končí „No data“, fastlane#20538)
+#   bundle exec fastlane ios privacy                               # štítek App Privacy z app_privacy_details.json (Apple ID + 2FA)
+# Staré jméno `android internal` = `android deploy` (stejné volby). Skutečné nahrání jen na výslovný pokyn vlastníka.
+# Každá lane začíná Msec.lane_options! (neznámá volba nebo hodnota dry_run = chyba, ne nahrání);
+# `ios listing` a `ios privacy` zkoušku nanečisto neumějí a s dry_run:true skončí chybou před jakoukoli změnou.
+# Převzato z Ear4Music2 (fastlane/Fastfile); společné kontroly jsou v msec.rb (kopie z mobile-secrets, neupravovat).
+require_relative "msec"
+
+ENV["LC_ALL"] ||= "en_US.UTF-8"
+ENV["LANG"] ||= "en_US.UTF-8"
+# Gradle i Msec.verify_aab! potřebují JDK 21 (macOS: z java_home, pokud JAVA_HOME není nastavené).
+if ENV["JAVA_HOME"].to_s.empty? && File.executable?("/usr/libexec/java_home")
+  java_home = `/usr/libexec/java_home -v 21 2>/dev/null`.strip
+  ENV["JAVA_HOME"] = java_home unless java_home.empty?
+end
+
+# Čistý klon nemá local.properties se sdk.dir: Android SDK z obvyklého místa, pokud ho neurčuje prostředí.
+if ENV["ANDROID_HOME"].to_s.empty? && ENV["ANDROID_SDK_ROOT"].to_s.empty? && !File.exist?(File.expand_path("../local.properties", __dir__))
+  sdk = File.expand_path("~/Library/Android/sdk")
+  ENV["ANDROID_HOME"] = sdk if Dir.exist?(sdk)
+end
+
+PACKAGE_NAME = "cz.usharik.statika"
+PLAY_METADATA = File.expand_path("../docs/google-play/metadata/android", __dir__)
+# cesty relativní ke kořeni fastlane (mobile/), jak je čeká Msec
+RELEASE_AAB = "app/build/outputs/bundle/release/app-release.aab"
+GOOGLE_SERVICES = "app/src/release/google-services.json"
+IOS_FIREBASE_PLIST = "iosApp/Statika/GoogleService-Info.plist"
+PLAY_TRACKS = Msec::PLAY_TRACKS
+# Podpis a skutečná ID AdMob čte app/build.gradle.kts z prostředí (na příkazové řádce Gradlu nejsou).
+ANDROID_BUILD_ENV = %w[
+  ANDROID_UPLOAD_KEYSTORE_PATH ANDROID_UPLOAD_KEYSTORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD
+  ANDROID_UPLOAD_CERT_SHA256 ADMOB_APP_ID ADMOB_BANNER_ID ADMOB_INTERSTITIAL_ID
+].freeze
+IOS_SIGNING_ENV = %w[IOS_DIST_P12_B64 IOS_DIST_P12_PASSWORD IOS_DIST_CERT_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8].freeze
+
+def root_path(*parts)
+  File.expand_path(File.join("..", *parts), __dir__)
+end
+
+def statika_version
+  number = File.read(root_path("VERSION")).strip
+  major, minor = number.split(".").map { |part| Integer(part, 10) }
+  { name: number, code: major * 100 + minor }
+end
+
+# Stránka v Google Play. Dry run: supply změny jen připraví v neodeslaném editu a nechá je Play ověřit
+# (validate_only → edits.validate místo edits.commit; commit je navíc zablokovaný), nic se nezveřejní.
+def play_listing(dry_run, **extra)
+  Msec.require_env!("PLAY_STORE_JSON_KEY_PATH")
+  params = { package_name: PACKAGE_NAME, track: "internal", metadata_path: PLAY_METADATA, skip_upload_apk: true,
+             skip_upload_aab: true, skip_upload_changelogs: true, **extra }
+  unless dry_run
+    upload_to_play_store(**params)
+    return
+  end
+  Msec.block_play_commit { upload_to_play_store(**params, validate_only: true) }
+  UI.success("DRY RUN: Play validated the listing changes. Nothing was published.")
+end
+
+# iosApp/upload-testflight.sh v daném režimu: archive (jen podepsaný archiv) nebo all (archiv + nahrání).
+def ios_release(opts, mode)
+  number = opts[:build].to_s
+  UI.user_error!("build:<N> is required (CURRENT_PROJECT_VERSION, above every build in App Store Connect)") unless number.match?(/\A\d+\z/)
+  Msec.require_env!(IOS_SIGNING_ENV)
+  Msec.firebase!(ios: IOS_FIREBASE_PLIST)
+  # Skript nahrává jen s MSEC_LANE_UPLOAD=1; nastavuje ho pouze skutečná (ne dry run) lane `ios beta`, jen pro tento proces.
+  ENV.delete("MSEC_LANE_UPLOAD")
+  ENV["MSEC_LANE_UPLOAD"] = "1" if mode == "all"
+  begin
+    sh(root_path("iosApp", "upload-testflight.sh"), number, mode)
+  ensure
+    ENV.delete("MSEC_LANE_UPLOAD")
+  end
+end
+
 platform :ios do
+  desc "Podepsaný archiv buildu N (build/ios/Statika-N.xcarchive): kontrola certifikátu a profilu. Nic nenahrává. Volba: build:N"
+  lane :build do |options|
+    opts = Msec.lane_options!(options, :build)
+    UI.important("ios build only archives: dry_run:true changes nothing here") if opts[:dry_run]
+    ios_release(opts, "archive")
+  end
+
+  desc "Archiv buildu N a nahrání do TestFlightu. Volby: build:N (vyšší než každý nahraný), dry_run:true (jen archiv)"
+  lane :beta do |options|
+    opts = Msec.lane_options!(options, :build)
+    ios_release(opts, opts[:dry_run] ? "archive" : "all")
+    UI.important("DRY RUN: build #{opts[:build]} was archived, nothing was uploaded") if opts[:dry_run]
+  end
+
+  desc "Stránka App Store: texty, URL, kategorie a snímky (bez binárky, nic se neodesílá ke kontrole). " \
+       "Volby: version:, skip_screenshots:true, skip_metadata:true"
   lane :listing do |options|
+    opts = Msec.lane_options!(options, :version, :skip_screenshots, :skip_metadata)
+    if opts[:dry_run]
+      UI.user_error!("ios listing does not support dry_run (deliver has no validation-only mode): nothing was changed")
+    end
+    Msec.require_env!("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_PATH")
     api_key = app_store_connect_api_key(
       key_id: ENV.fetch("ASC_KEY_ID"),
       issuer_id: ENV.fetch("ASC_ISSUER_ID"),
@@ -20,9 +120,9 @@ platform :ios do
     deliver(
       api_key: api_key,
       app_identifier: "cz.usharik.statika",
-      app_version: (options[:version] || File.read(File.expand_path("../VERSION", __dir__)).strip).to_s,
-      skip_screenshots: options[:skip_screenshots] || false,
-      skip_metadata: options[:skip_metadata] || false,
+      app_version: (opts[:version] || File.read(File.expand_path("../VERSION", __dir__)).strip).to_s,
+      skip_screenshots: opts[:skip_screenshots] || false,
+      skip_metadata: opts[:skip_metadata] || false,
       platform: "ios",
       metadata_path: File.expand_path("../iosApp/store/metadata", __dir__),
       screenshots_path: File.expand_path("../iosApp/store/screenshots", __dir__),
@@ -39,7 +139,12 @@ platform :ios do
   # uživatel nekoupí „bez reklamy“) a Firebase Analytics + Crashlytics (až po souhlasu). Nic neslouží ke sledování –
   # aplikace nežádá App Tracking Transparency a IDFA nečte (stejně PrivacyInfo.xcprivacy). Dotazník není ve veřejném
   # App Store Connect API: lane se přihlásí Apple ID správce (FASTLANE_USER, 2FA v terminálu) a štítek hned zveřejní.
-  lane :privacy do
+  desc "Štítek App Privacy z fastlane/app_privacy_details.json (Apple ID správce ve FASTLANE_USER + 2FA)"
+  lane :privacy do |options|
+    opts = Msec.lane_options!(options)
+    if opts[:dry_run]
+      UI.user_error!("ios privacy does not support dry_run (the label is published at once): nothing was changed")
+    end
     upload_app_privacy_details_to_app_store(
       username: ENV.fetch("FASTLANE_USER"),
       app_identifier: "cz.usharik.statika",
@@ -49,55 +154,69 @@ platform :ios do
   end
 end
 
-# Google Play – klíč servisního účtu pc-api-key.json (viz Appfile, v .gitignore), podpis a AdMob/Firebase
-# z local.properties (statika.*), app/src/release/google-services.json. Spouštět z mobile/:
-#   bundle exec fastlane android internal                  # testy + podepsaný AAB → interní testování
-#   bundle exec fastlane android internal skip_tests:true
-#   bundle exec fastlane android metadata                  # texty, ikona, feature graphic a snímky (cs-CZ, ru-RU)
-#   bundle exec fastlane android listing                   # jen texty
-PLAY_METADATA = File.expand_path("../docs/google-play/metadata/android", __dir__)
-RELEASE_AAB = File.expand_path("../app/build/outputs/bundle/release/app-release.aab", __dir__)
-PLAY_TRACKS = %w[internal alpha beta production].freeze
-
-def statika_version
-  number = File.read(File.expand_path("../VERSION", __dir__)).strip
-  major, minor = number.split(".").map { |part| Integer(part, 10) }
-  { name: number, code: major * 100 + minor }
-end
-
 platform :android do
-  desc "Testy, podepsaný AAB a nahrání do stopy (výchozí internal). Volby: track:, skip_tests:true"
-  lane :internal do |options|
-    track = (options[:track] || "internal").to_s
-    UI.user_error!("Neznámá stopa #{track}") unless PLAY_TRACKS.include?(track)
+  desc "Testy sdíleného kódu (model, kroky, shoda s webem). Bez tajemství."
+  lane :test do |options|
+    Msec.lane_options!(options)
+    gradle(task: ":shared:jvmTest")
+  end
+
+  desc "Podepsaný release AAB se skutečnými ID AdMob a Firebase; ověří podpisový certifikát. Do obchodu nic nenahrává. " \
+       "Volba: dry_run:true (plugin Crashlytics neodešle mapping R8 do Firebase)"
+  lane :build do |options|
+    opts = Msec.lane_options!(options)
+    Msec.require_env!(ANDROID_BUILD_ENV)
+    Msec.firebase!(android: GOOGLE_SERVICES)
+    # zkouška nanečisto neposílá nic ani do Firebase: app/build.gradle.kts pak vypne nahrání mappingu R8
+    gradle(task: ":app:bundleRelease", print_command: false, properties: opts[:dry_run] ? { "msec.dryRun" => "true" } : {})
+    Msec.verify_aab!(RELEASE_AAB)
     version = statika_version
-    # Play odmítne už použitý versionCode
-    published = PLAY_TRACKS.flat_map do |name|
-      google_play_track_version_codes(track: name)
-    rescue StandardError
-      []
-    end
-    if (published.max || 0) >= version[:code]
-      UI.user_error!("VERSION #{version[:name]} (kód #{version[:code]}) není vyšší než #{published.max}; zvyš VERSION")
+    built = Msec.version_code_from_aab(RELEASE_AAB)
+    UI.user_error!("The bundle has versionCode #{built}, VERSION gives #{version[:code]}") unless built == version[:code]
+    UI.success("Built #{version[:name]} (#{version[:code]}): #{RELEASE_AAB}")
+  end
+
+  desc "Testy, podepsaný AAB a nahrání do stopy. Volby: track:internal|alpha|beta|production (výchozí internal), " \
+       "dry_run:true (jen kontroly, nic nezveřejní), skip_tests:true"
+  lane :deploy do |options|
+    opts = Msec.lane_options!(options, :track, :skip_tests)
+    track = (opts[:track] || "internal").to_s
+    UI.user_error!("Neznámá stopa #{track}") unless PLAY_TRACKS.include?(track)
+    dry_run = opts[:dry_run]
+    Msec.require_env!(ANDROID_BUILD_ENV, "PLAY_STORE_JSON_KEY_PATH")
+    version = statika_version
+    unless dry_run # dry run nezměněné verze je v pořádku: Msec.play_dry_run pak validaci v Play přeskočí
+      # Play odmítne už použitý versionCode; chyba přístupu skončí tady, před sestavením
+      published = PLAY_TRACKS.flat_map { |name| google_play_track_version_codes(package_name: PACKAGE_NAME, track: name) }
+      highest = published.map(&:to_i).max || 0
+      if highest >= version[:code]
+        UI.user_error!("VERSION #{version[:name]} (kód #{version[:code]}) není vyšší než #{highest}; zvyš VERSION")
+      end
     end
 
-    gradle(task: ":shared:jvmTest") unless options[:skip_tests]
-    gradle(task: ":app:bundleRelease", print_command: false)
+    test unless opts[:skip_tests]
+    build(dry_run: dry_run)
+
+    if dry_run
+      Msec.play_dry_run(self, package: PACKAGE_NAME, track: track, aab: RELEASE_AAB, release_status: "completed")
+      next
+    end
 
     # distribution/whatsnew/* (stejné jako v deploy.yml) jako poznámky k vydání pro tento versionCode
-    changelogs = File.expand_path("../build/fastlane/metadata", __dir__)
+    changelogs = root_path("build", "fastlane", "metadata")
     FileUtils.rm_rf(changelogs)
-    Dir[File.expand_path("../distribution/whatsnew/whatsnew-*", __dir__)].each do |file|
+    Dir[root_path("distribution", "whatsnew", "whatsnew-*")].each do |file|
       dir = File.join(changelogs, File.basename(file).delete_prefix("whatsnew-"), "changelogs")
       FileUtils.mkdir_p(dir)
       FileUtils.cp(file, File.join(dir, "#{version[:code]}.txt"))
     end
 
     upload_to_play_store(
+      package_name: PACKAGE_NAME,
       track: track,
       release_status: "completed",
       version_name: version[:name],
-      aab: RELEASE_AAB,
+      aab: root_path(RELEASE_AAB),
       metadata_path: changelogs,
       skip_upload_apk: true,
       skip_upload_metadata: true,
@@ -107,28 +226,23 @@ platform :android do
     UI.success("Nahráno #{version[:name]} (kód #{version[:code]}) do stopy #{track}")
   end
 
-  desc "Stránka v obchodě: texty, ikona, feature graphic a snímky (bez binárky a poznámek k vydání)"
-  # supply bere stránku přes vydání ve stopě – musí v ní být aspoň jeden build (nejdřív `android internal`)
-  lane :metadata do
-    upload_to_play_store(
-      track: "internal",
-      metadata_path: PLAY_METADATA,
-      skip_upload_apk: true,
-      skip_upload_aab: true,
-      skip_upload_changelogs: true,
-    )
+  desc "Staré jméno lane deploy (stejné volby)"
+  lane :internal do |options|
+    opts = Msec.lane_options!(options, :track, :skip_tests)
+    deploy(**opts)
   end
 
-  desc "Jen texty stránky v obchodě"
-  lane :listing do
-    upload_to_play_store(
-      track: "internal",
-      metadata_path: PLAY_METADATA,
-      skip_upload_apk: true,
-      skip_upload_aab: true,
-      skip_upload_changelogs: true,
-      skip_upload_images: true,
-      skip_upload_screenshots: true,
-    )
+  desc "Stránka v obchodě: texty, ikona, feature graphic a snímky (bez binárky a poznámek k vydání). " \
+       "Volba: dry_run:true (Play změny jen ověří, nic nezveřejní)"
+  # supply bere stránku přes vydání ve stopě – musí v ní být aspoň jeden build (nejdřív `android deploy`)
+  lane :metadata do |options|
+    opts = Msec.lane_options!(options)
+    play_listing(opts[:dry_run])
+  end
+
+  desc "Jen texty stránky v obchodě. Volba: dry_run:true (Play změny jen ověří, nic nezveřejní)"
+  lane :listing do |options|
+    opts = Msec.lane_options!(options)
+    play_listing(opts[:dry_run], skip_upload_images: true, skip_upload_screenshots: true)
   end
 end
