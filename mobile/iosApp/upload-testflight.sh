@@ -4,22 +4,29 @@
 # and the Infisical CLI logged in. The team's Apple Distribution certificate (IOS_DIST_P12_B64, IOS_DIST_P12_PASSWORD,
 # IOS_DIST_CERT_ID) and the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) come from Infisical
 # through msec (~/dev/mobile-secrets): /shared/apple and /apps/statika.
-# The "Statika App Store" profile is downloaded from App Store Connect with that key (and created on the first run).
+# The "Statika App Store" profile is downloaded from App Store Connect with that key. A missing profile is an error
+# in archive mode (which changes nothing in App Store Connect) and is created only in the upload modes.
 # .github/workflows/testflight.yml is the manual fallback on GitHub; it needs the secrets in the repository.
 #
 # The normal entry point is fastlane (from mobile/): scripts/release.sh ios build build:<N> (archive) and
 # scripts/release.sh ios beta build:<N> [dry_run:true] (archive + upload; a dry run only archives). The lanes also
 # write iosApp/Statika/GoogleService-Info.plist from Infisical; run directly, the script expects it to be there.
-# Usage (from mobile/): iosApp/upload-testflight.sh <build number> [archive|upload|all]   (default: all)
+# Usage (from mobile/): iosApp/upload-testflight.sh <build number> [archive|upload|all]   (default: archive)
+# Exactly these arguments: anything else (a third argument, dry_run:true, --dry-run, an unknown mode) is refused
+# with exit code 2 before anything happens. There is no default that uploads.
 #   archive  signs and archives build/ios/Statika-<build>.xcarchive; sends nothing out (SKIP_DSYM_UPLOAD=YES: no
 #            dSYM upload to Crashlytics, that happens only in mode all)
 #   upload   exports that archive and uploads it (outward-facing: only when asked)
+#   all      archive + upload (what `ios beta` without dry_run runs)
 # The version is mobile/VERSION (shared with Android); the build number must grow with every upload.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BUILD=${1:?build number}; MODE=${2:-all}
-case "$BUILD" in ""|*[!0-9]*) echo "the build number must be digits only, got '$BUILD'" >&2; exit 2 ;; esac
-case "$MODE" in archive|upload|all) ;; *) echo "unknown mode '$MODE': archive, upload or all" >&2; exit 2 ;; esac
+usage() { echo "usage: iosApp/upload-testflight.sh <build number> [archive|upload|all]   (default: archive)" >&2; exit 2; }
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then echo "expected 1 or 2 arguments, got $#" >&2; usage; fi
+BUILD=$1; MODE=${2-archive}
+case "$BUILD" in ""|*[!0-9]*) echo "the build number must be digits only, got '$BUILD'" >&2; usage ;; esac
+case "$MODE" in archive|upload|all) ;; *) echo "unknown mode '$MODE'" >&2; usage ;; esac
+echo "upload-testflight.sh: build $BUILD, mode $MODE" >&2
 PROFILE_NAME="Statika App Store"
 BUNDLE_ID=cz.usharik.statika
 VERSION=$(tr -d '[:space:]' < VERSION)
@@ -105,9 +112,9 @@ security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distributi
 
 # The App Store profile from App Store Connect (ES256 JWT signed through openssl, the key goes in through a pipe,
 # not a file); created for the bundle id and the team certificate IOS_DIST_CERT_ID when it does not exist yet.
-python3 -I - "$TMP" "$PROFILE_NAME" "$BUNDLE_ID" <<'PY'
+python3 -I - "$TMP" "$PROFILE_NAME" "$BUNDLE_ID" "$MODE" <<'PY'
 import base64, json, os, subprocess, sys, time, urllib.parse, urllib.request
-tmp, name, bundle = sys.argv[1:]; kid = os.environ["ASC_KEY_ID"]; iss = os.environ["ASC_ISSUER_ID"]
+tmp, name, bundle, mode = sys.argv[1:]; kid = os.environ["ASC_KEY_ID"]; iss = os.environ["ASC_ISSUER_ID"]
 b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 now = int(time.time())
 header = b64(json.dumps({"alg": "ES256", "kid": kid, "typ": "JWT"}).encode())
@@ -126,6 +133,10 @@ profiles = api("/v1/profiles?filter[name]=" + urllib.parse.quote(name)
                + "&filter[profileState]=ACTIVE&fields[profiles]=name,uuid,profileContent")
 if profiles:
     profile = profiles[0]
+elif mode == "archive":
+    # archive mode is the dry run: it reads from App Store Connect and never creates anything there
+    sys.exit(f"no active provisioning profile '{name}' in App Store Connect. Archive mode does not create it: "
+             "create it in the developer portal, or let a real upload (mode all, on the owner's request) create it")
 else:
     bundles = [b for b in api("/v1/bundleIds?filter[identifier]=" + bundle) if b["attributes"]["identifier"] == bundle]
     if not bundles: sys.exit(f"bundle id {bundle} is not registered (Certificates, Identifiers & Profiles)")
