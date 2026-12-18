@@ -42,8 +42,26 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           API_KEY: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          COMMAND: ${{ inputs.command }}
+          BUILD: ${{ inputs.build }}
+          PRODUCTS: ${{ inputs.products }}
+          SPEC: ${{ inputs.spec }}
         run: |
+          # Vstupy jdou jen přes prostředí. asc_setup.py bere u každého příkazu jen jeho vlastní volby
+          # (cokoli jiného odmítne s kódem 2), proto se předávají podle příkazu.
+          case "$COMMAND" in
+            status|price-free|age-rating|cancel-review|set-version) OPTIONS=() ;;
+            iap)
+              case "$SPEC" in ""|*[!A-Za-z0-9_.-]*|.*) echo "::error::spec must be a file name in mobile/iosApp/store/iap"; exit 2 ;; esac
+              OPTIONS=(--spec "iosApp/store/iap/$SPEC") ;;
+            attach-build) OPTIONS=(--build "$BUILD") ;;
+            submit) OPTIONS=(--products "$PRODUCTS") ;;
+            review-notes) OPTIONS=(--notes iosApp/store/review_notes.txt) ;;
+            *) echo "::error::unknown command '$COMMAND'"; exit 2 ;;
+          esac
           echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
           export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-          python3 iosApp/store/tools/asc_setup.py --bundle-id cz.usharik.statika "${{ inputs.command }}" --build "${{ inputs.build }}" --products "${{ inputs.products }}" --notes iosApp/store/review_notes.txt --spec "iosApp/store/iap/${{ inputs.spec }}"
+          STATUS=0
+          python3 iosApp/store/tools/asc_setup.py --bundle-id cz.usharik.statika "$COMMAND" "${OPTIONS[@]}" || STATUS=$?
           rm -f "$RUNNER_TEMP/AuthKey.p8"
+          exit "$STATUS"
