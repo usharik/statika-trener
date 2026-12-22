@@ -16,6 +16,19 @@ Everyday commands (from `mobile/`, no secrets needed):
 python3 scripts/check_store.py     # store texts, IAP ids, privacy manifest, workflow triggers and paths
 ```
 
+On the owner's Mac simulators and emulators are shared with other sessions. Book them; never start `emulator` or
+`simctl boot` yourself and never touch a device you did not book:
+
+```bash
+~/.local/bin/devices take statika "ci.sh" --ios     # prints export IOS_SIMULATOR_UDID=…  (iPhone)
+~/.local/bin/devices take statika "ci.sh" --ipad    # the same for the iPad
+IPHONE_UDID=<iPhone> IPAD_UDID=<iPad> ./iosApp/ci.sh
+~/.local/bin/devices release                        # right after the run
+```
+
+`ci.sh` needs both, and they take both iOS slots of the Mac. For Android: `devices take statika "<purpose>"`, then pass
+the printed `ANDROID_SERIAL` to `adb` and Gradle. No free slot: wait; `devices list` shows who holds what.
+
 ## Release, signing & secrets
 
 App slug: `statika` · Android package: `cz.usharik.statika` · iOS bundle id: `cz.usharik.statika` · fastlane root: `mobile/`
